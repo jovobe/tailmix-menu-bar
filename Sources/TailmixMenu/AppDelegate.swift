@@ -22,8 +22,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var busy = false
     private var snapshot: Snapshot?
     private var lastError: Error?
-    private var model = MenuModel.build(snapshot: nil, error: nil, currentUID: "", remembered: nil)
-    private let currentUID = String(getuid())
+    private var model = MenuModel.build(snapshot: nil, error: nil, user: LocalUser(uid: ""), remembered: nil)
+    private let currentUser = AppDelegate.lookUpCurrentUser()
+
+    /// The uid, name and groups tailmixd matches operator entries against.
+    /// On macOS it checks the connecting process's own group list.
+    private static func lookUpCurrentUser() -> LocalUser {
+        let count = getgroups(0, nil)
+        var gids = [gid_t](repeating: 0, count: Int(max(count, 0)))
+        let n = count > 0 ? getgroups(count, &gids) : 0
+        let groupIDs = Array(gids.prefix(Int(max(n, 0))))
+        let names = groupIDs.compactMap { gid -> String? in
+            guard let group = getgrgid(gid), let name = group.pointee.gr_name else { return nil }
+            return String(cString: name)
+        }
+        return LocalUser(uid: String(getuid()), name: NSUserName(),
+                         groupIDs: groupIDs.map { String($0) }, groupNames: names)
+    }
 
     private var socketDirectory: String {
         if let configured = UserDefaults.standard.string(forKey: Self.socketDirectoryKey), !configured.isEmpty {
@@ -97,7 +112,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             let ref = ExitNodeRef(profileName: selected.profileName, nodeID: selected.nodeID, label: label)
             if rememberedExitNode != ref { rememberedExitNode = ref }
         }
-        let next = MenuModel.build(snapshot: snapshot, error: error, currentUID: currentUID, remembered: rememberedExitNode)
+        let next = MenuModel.build(snapshot: snapshot, error: error, user: currentUser, remembered: rememberedExitNode)
         updateIcon(next.icon)
         // Rebuilding an open menu would close the submenu being browsed.
         if next != model || menu.items.isEmpty {
@@ -169,8 +184,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 menu.addItem(.separator())
                 let allow = NSMenuItem(title: "Allow \(NSUserName()) to Control tailmix…", action: #selector(authorizeOperator), keyEquivalent: "")
                 allow.target = self
-                allow.toolTip = model.operatorName.map { "The operator is currently \($0)." }
-                    ?? "Connecting profiles and choosing exit nodes requires administrator approval once."
+                allow.toolTip = model.operators.isEmpty
+                    ? "Changing tailmix from this menu requires administrator approval once."
+                    : "Operators: \(model.operators.joined(separator: ", "))."
                 menu.addItem(allow)
             }
             addProfiles()
@@ -384,7 +400,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         NSApp.activate(ignoringOtherApps: true)
         let alert = NSAlert()
         alert.messageText = "Could not \(description)"
-        alert.informativeText = "tailmix only accepts changes from root or its operator. Make \(NSUserName()) the operator to connect profiles and choose exit nodes from this menu. You will be asked for an administrator password once."
+        alert.informativeText = "tailmix only accepts changes from root and its operators. Make \(NSUserName()) an operator to connect profiles and choose exit nodes from this menu. You will be asked for an administrator password once."
         alert.addButton(withTitle: "Allow \(NSUserName())")
         alert.addButton(withTitle: "Cancel")
         if alert.runModal() == .alertFirstButtonReturn {
@@ -393,21 +409,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     @objc private func authorizeOperator() {
-        let candidates = ["/usr/local/bin/tailmix", "/opt/homebrew/bin/tailmix"]
-        guard let cli = candidates.first(where: { FileManager.default.isExecutableFile(atPath: $0) }) else {
-            showError("Could not find the tailmix command",
-                      TransportError("Looked in \(candidates.joined(separator: " and ")). Run: sudo tailmix operator set \(NSUserName())"))
+        let command: String
+        do {
+            command = try actionClient.addOperatorShellCommand(currentUser.operatorSpec)
+        } catch {
+            showError("Could not make \(NSUserName()) an operator", error)
             return
         }
-        // The command is built from a fixed path and a numeric uid only.
-        let command = "'\(cli)' operator set \(currentUID)"
-        let source = "do shell script \"\(command)\" with administrator privileges"
+        let escaped = command.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"")
+        let source = "do shell script \"\(escaped)\" with administrator privileges"
         var errorInfo: NSDictionary?
         NSApp.activate(ignoringOtherApps: true)
         NSAppleScript(source: source)?.executeAndReturnError(&errorInfo)
         if let errorInfo, (errorInfo[NSAppleScript.errorNumber] as? Int) != -128 {
             let message = errorInfo[NSAppleScript.errorMessage] as? String ?? "unknown error"
-            showError("Could not make \(NSUserName()) the operator", TransportError(message))
+            showError("Could not make \(NSUserName()) an operator", TransportError(message))
         }
         refreshNow()
         rebuildMenu()

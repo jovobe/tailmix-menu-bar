@@ -34,18 +34,22 @@ Choose **Open at Login** in the menu to start it automatically.
 
 ## Permissions
 
-Anyone can read tailmix's state. Changes need root, except for those made by
-one *operator* user. The operator may connect and disconnect profiles and
-select or clear the exit node; everything else still needs `sudo`.
+Anyone can read tailmix's state. Changes need root or an *operator*. tailmixd
+keeps a list of operators (user names, `uid:N`, `gid:N` or `group:NAME`) that
+only root may change; see the control API section of
+[docs/profile-management.md](../../docs/profile-management.md).
 
 The first time you use the app, choose **Allow <you> to Control tailmix…** and
-enter an administrator password. This runs `tailmix operator set <your uid>`.
-You can also do it in a terminal:
+enter an administrator password. This adds `uid:<your uid>` to the list by
+sending `PATCH /v1/operators` to the daemon socket. tailmix has no CLI command
+for operators yet, so to do it in a terminal use curl:
 
 ```sh
-sudo tailmix operator set       # the user who ran sudo
-tailmix operator show
-sudo tailmix operator clear
+sock=/var/run/tailmix/tailmixd.sock
+curl --unix-socket $sock http://local/v1/operators
+sudo curl --unix-socket $sock -X PATCH -H 'Content-Type: application/json' \
+  --data "{\"add\":[\"$USER\"]}" http://local/v1/operators
+sudo curl --unix-socket $sock -X DELETE http://local/v1/operators   # clear
 ```
 
 ## Develop

@@ -7,7 +7,7 @@ enum Fixtures {
 
     static let exitNodes = #"{"selected":{"profileId":"p1","profileName":"home","nodeId":"nGW","dnsName":"gateway.home.ts.net.","peerIp":"100.64.0.9","online":true,"state":"installed"},"available":[{"profileId":"p1","profileName":"home","nodeId":"nGW","dnsName":"gateway.home.ts.net.","online":true},{"profileId":"p1","profileName":"home","nodeId":"nDE","dnsName":"de-ber-wg-001.mullvad.ts.net.","online":true,"location":{"country":"Germany","countryCode":"DE","city":"Berlin","cityCode":"BER","priority":50}}]}"#
 
-    static let operatorInfo = #"{"uid":"501","username":"alice"}"#
+    static let operators = #"{"operators":["alice","group:admin"]}"#
 
     static let permissionDenied = #"{"code":"permission_denied","message":"tailmix management commands require root"}"#
 }

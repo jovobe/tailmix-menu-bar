@@ -31,9 +31,13 @@ final class ModelsTests: XCTestCase {
     }
 
     func testDecodesOperatorAndError() throws {
-        XCTAssertEqual(try JSONDecoder().decode(Operator.self, from: Data(Fixtures.operatorInfo.utf8)),
-                       Operator(uid: "501", username: "alice"))
-        XCTAssertEqual(try JSONDecoder().decode(Operator.self, from: Data("{}".utf8)), Operator())
+        XCTAssertEqual(try JSONDecoder().decode(Operators.self, from: Data(Fixtures.operators.utf8)),
+                       Operators(operators: ["alice", "group:admin"]))
+        XCTAssertEqual(try JSONDecoder().decode(Operators.self, from: Data("{}".utf8)), Operators())
+        let body = try JSONSerialization.jsonObject(with: ControlClient.addOperatorBody("uid:501")) as? [String: [String]]
+        XCTAssertEqual(body, ["add": ["uid:501"]])
+        let command = try ControlClient(socketDirectory: "/var/run/it's").addOperatorShellCommand("uid:501")
+        XCTAssertEqual(command, #"'/usr/bin/curl' '--silent' '--show-error' '--fail-with-body' '--unix-socket' '/var/run/it'\''s/tailmixd.sock' '-X' 'PATCH' '-H' 'Content-Type: application/json' '--data' '{"add":["uid:501"]}' 'http://local/v1/operators'"#)
         let error = try JSONDecoder().decode(APIError.self, from: Data(Fixtures.permissionDenied.utf8))
         XCTAssertTrue(error.isPermissionDenied)
     }

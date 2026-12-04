@@ -5,12 +5,12 @@ public struct Snapshot: Equatable {
     public var status: Status
     public var exitNodes: ExitNodes
     /// nil when the daemon predates operator support.
-    public var operatorInfo: Operator?
+    public var operators: [String]?
 
-    public init(status: Status, exitNodes: ExitNodes, operatorInfo: Operator?) {
+    public init(status: Status, exitNodes: ExitNodes, operators: [String]?) {
         self.status = status
         self.exitNodes = exitNodes
-        self.operatorInfo = operatorInfo
+        self.operators = operators
     }
 }
 
@@ -34,20 +34,43 @@ public struct ControlClient: Sendable {
         try request("GET", "/v1/exit-node")
     }
 
-    public func operatorInfo() throws -> Operator {
-        try request("GET", "/v1/operator")
+    public static let operatorsPath = "/v1/operators"
+
+    public func operators() throws -> Operators {
+        try request("GET", Self.operatorsPath)
+    }
+
+    /// A shell command that, run as root, adds spec to the daemon's operators.
+    /// tailmix has no CLI command for it, so this talks to the socket with
+    /// curl. Both values are single-quoted for /bin/sh.
+    public func addOperatorShellCommand(_ spec: String) throws -> String {
+        let body = String(decoding: try Self.addOperatorBody(spec), as: UTF8.self)
+        return ["/usr/bin/curl", "--silent", "--show-error", "--fail-with-body",
+                "--unix-socket", transport.socketPath,
+                "-X", "PATCH", "-H", "Content-Type: application/json", "--data", body,
+                "http://local" + Self.operatorsPath]
+            .map(Self.shellQuote).joined(separator: " ")
+    }
+
+    static func shellQuote(_ s: String) -> String {
+        "'" + s.replacingOccurrences(of: "'", with: "'\\''") + "'"
+    }
+
+    /// The JSON body of a PATCH /v1/operators request that adds spec.
+    public static func addOperatorBody(_ spec: String) throws -> Data {
+        try JSONEncoder().encode(PatchOperatorsRequest(add: [spec]))
     }
 
     public func snapshot() throws -> Snapshot {
         let status = try status()
         let exitNodes = try exitNodes()
-        var operatorInfo: Operator?
+        var operators: [String]?
         do {
-            operatorInfo = try self.operatorInfo()
-        } catch let error as APIError where error.code == "unsupported" || error.code == "http_404" {
-            operatorInfo = nil
+            operators = try self.operators().operators
+        } catch let error as APIError where error.code == "unsupported" || error.code == "http_404" || error.code == "not_found" {
+            operators = nil
         }
-        return Snapshot(status: status, exitNodes: exitNodes, operatorInfo: operatorInfo)
+        return Snapshot(status: status, exitNodes: exitNodes, operators: operators)
     }
 
     @discardableResult

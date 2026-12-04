@@ -42,7 +42,7 @@ final class ControlClientTests: XCTestCase {
             switch (request.method, request.path) {
             case ("GET", "/v1/status"): return (200, Fixtures.status)
             case ("GET", "/v1/exit-node"): return (200, Fixtures.exitNodes)
-            case ("GET", "/v1/operator"): return (200, Fixtures.operatorInfo)
+            case ("GET", "/v1/operators"): return (200, Fixtures.operators)
             case ("POST", "/v1/profiles/by-name/my%20work/enable"): return (200, #"{"name":"my work","enabled":true}"#)
             case ("PUT", "/v1/exit-node"): return (200, Fixtures.exitNodes)
             case ("DELETE", "/v1/exit-node"): return (403, Fixtures.permissionDenied)
@@ -55,7 +55,7 @@ final class ControlClientTests: XCTestCase {
         let snapshot = try client.snapshot()
         XCTAssertEqual(snapshot.status.profiles.count, 3)
         XCTAssertEqual(snapshot.exitNodes.available.count, 2)
-        XCTAssertEqual(snapshot.operatorInfo, Operator(uid: "501", username: "alice"))
+        XCTAssertEqual(snapshot.operators, ["alice", "group:admin"])
 
         let profile = try client.setProfileConnected("my work", true)
         XCTAssertTrue(profile.enabled)
@@ -81,7 +81,7 @@ final class ControlClientTests: XCTestCase {
         }
         defer { server.stop() }
         let snapshot = try ControlClient(socketDirectory: server.directory, timeout: 5).snapshot()
-        XCTAssertNil(snapshot.operatorInfo)
+        XCTAssertNil(snapshot.operators)
     }
 
     func testMissingSocketIsTransportError() {

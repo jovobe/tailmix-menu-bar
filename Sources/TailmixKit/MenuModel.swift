@@ -73,15 +73,16 @@ public struct MenuModel: Equatable {
     public var isDaemonReachable: Bool
     public var profiles: [ProfileRow]
     public var exitNode: ExitNodeSection?
-    /// Set when this user must be made the operator before making changes.
+    /// Set when this user must be made an operator before making changes.
     public var needsOperator: Bool
-    public var operatorName: String?
+    /// The configured operator entries, for display.
+    public var operators: [String]
 
-    public static func build(snapshot: Snapshot?, error: Error?, currentUID: String, remembered: ExitNodeRef?) -> MenuModel {
+    public static func build(snapshot: Snapshot?, error: Error?, user: LocalUser, remembered: ExitNodeRef?) -> MenuModel {
         guard let snapshot else {
             return MenuModel(
                 headline: unreachableHeadline(error), icon: .unavailable, isDaemonReachable: false,
-                profiles: [], exitNode: nil, needsOperator: false, operatorName: nil)
+                profiles: [], exitNode: nil, needsOperator: false, operators: [])
         }
         let paused = snapshot.status.state == "down"
         let profiles = snapshot.status.profiles.map { profileRow($0, paused: paused) }
@@ -109,19 +110,13 @@ public struct MenuModel: Equatable {
             icon = .connected
         }
 
-        var needsOperator = false
-        var operatorName: String?
-        if let info = snapshot.operatorInfo {
-            needsOperator = currentUID != "0" && info.uid != currentUID
-            if !info.uid.isEmpty {
-                operatorName = info.username.isEmpty ? "uid \(info.uid)" : info.username
-            }
-        }
+        let operators = snapshot.operators ?? []
+        let needsOperator = snapshot.operators.map { !user.isAllowed(by: $0) } ?? false
 
         return MenuModel(
             headline: headline, icon: icon, isDaemonReachable: true, profiles: profiles,
             exitNode: exitNodeSection(snapshot, remembered: remembered, paused: paused),
-            needsOperator: needsOperator, operatorName: operatorName)
+            needsOperator: needsOperator, operators: operators)
     }
 
     static func unreachableHeadline(_ error: Error?) -> String {

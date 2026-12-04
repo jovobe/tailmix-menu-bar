@@ -217,22 +217,68 @@ public struct Status: Equatable, Decodable {
     private enum CodingKeys: String, CodingKey { case state, profiles }
 }
 
-public struct Operator: Equatable, Decodable {
-    public var uid: String
-    public var username: String
+/// The users and groups that may change tailmixd without root
+/// (controlapi.Operators). Each entry is a user name, user:NAME, uid:N,
+/// gid:N or group:NAME.
+public struct Operators: Equatable, Decodable {
+    public var operators: [String]
 
-    public init(uid: String = "", username: String = "") {
-        self.uid = uid
-        self.username = username
+    public init(operators: [String] = []) {
+        self.operators = operators
     }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
-        uid = try c.decodeIfPresent(String.self, forKey: .uid) ?? ""
-        username = try c.decodeIfPresent(String.self, forKey: .username) ?? ""
+        operators = try c.decodeIfPresent([String].self, forKey: .operators) ?? []
     }
 
-    private enum CodingKeys: String, CodingKey { case uid, username }
+    private enum CodingKeys: String, CodingKey { case operators }
+}
+
+struct PatchOperatorsRequest: Encodable {
+    var add: [String]
+}
+
+/// The user running the app, as tailmixd sees it when matching operator
+/// entries against the connecting process's credentials.
+public struct LocalUser: Equatable, Sendable {
+    public var uid: String
+    public var name: String
+    public var groupIDs: [String]
+    public var groupNames: [String]
+
+    public init(uid: String, name: String = "", groupIDs: [String] = [], groupNames: [String] = []) {
+        self.uid = uid
+        self.name = name
+        self.groupIDs = groupIDs
+        self.groupNames = groupNames
+    }
+
+    /// The operator entry the app adds for this user.
+    public var operatorSpec: String { "uid:\(uid)" }
+
+    /// Reports whether one operator entry selects this user, using the same
+    /// syntax as tailmixd's operator package.
+    public func matches(_ spec: String) -> Bool {
+        guard let colon = spec.firstIndex(of: ":") else {
+            return !spec.isEmpty && spec == name
+        }
+        let kind = spec[..<colon]
+        let value = String(spec[spec.index(after: colon)...])
+        guard !value.isEmpty else { return false }
+        switch kind {
+        case "user": return value == name
+        case "uid": return UInt32(value).map(String.init) == uid
+        case "gid": return UInt32(value).map { groupIDs.contains(String($0)) } ?? false
+        case "group": return groupNames.contains(value)
+        default: return false
+        }
+    }
+
+    /// Reports whether tailmixd lets this user make changes.
+    public func isAllowed(by operators: [String]) -> Bool {
+        uid == "0" || operators.contains(where: matches)
+    }
 }
 
 struct SetExitNodeRequest: Encodable {
