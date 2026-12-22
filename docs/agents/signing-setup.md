@@ -107,7 +107,7 @@ The app becomes a tailmix operator by running a shell command through AppleScrip
 
 - [ ] Quit every other copy of the app, open the new build and choose "Allow … to Control tailmix…" from its menu.
 - [ ] Check that macOS asked for an administrator password and that the operator list now contains `uid:<your id>`. Add back any entry you still need, with `"add"` instead of `"remove"`.
-- [ ] Report the result on #7. If the prompt was blocked, include the error, and try again with the Apple Events entitlement. Save this as `entitlements.plist` outside the repository:
+- [ ] Report the result on #7. If the prompt was blocked, include the error, and try again with the Apple Events entitlement. Save this as `~/entitlements.plist`, outside the repository:
 
   ```xml
   <?xml version="1.0" encoding="UTF-8"?>
@@ -123,7 +123,7 @@ The app becomes a tailmix operator by running a shell command through AppleScrip
   Then sign the built app again and repeat the check:
 
   ```sh
-  codesign --force --options runtime --timestamp --entitlements entitlements.plist \
+  codesign --force --options runtime --timestamp --entitlements ~/entitlements.plist \
     --sign "Developer ID Application: <name> (<team ID>)" "build/Tailmix Menu Bar.app"
   ```
 

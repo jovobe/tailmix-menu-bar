@@ -26,6 +26,19 @@ fresh_copy() {
 	cp -R "$app" "$copy"
 }
 
+# expect_rejection <what> <app> <pattern for the whole output>
+expect_rejection() {
+	if output=$("$check" "$2" "$version" 2>&1); then
+		fail "$1 was accepted"
+	else
+		# shellcheck disable=SC2254 # $3 is a pattern on purpose
+		case $output in
+		$3) pass "rejects $1" ;;
+		*) fail "$1 was rejected for another reason" ;;
+		esac
+	fi
+}
+
 # rejects <what> <expected message> <command that breaks the copy...>
 # The copy is signed again, so the broken part is the only thing wrong with it.
 rejects() {
@@ -35,13 +48,7 @@ rejects() {
 	fresh_copy
 	"$@"
 	codesign --force --sign - "$copy" 2>/dev/null
-	if output=$("$check" "$copy" "$version" 2>&1); then
-		fail "$what was accepted"
-	elif [ "$output" != "error: $message" ]; then
-		fail "$what was rejected for another reason"
-	else
-		pass "rejects $what"
-	fi
+	expect_rejection "$what" "$copy" "error: $message"
 }
 
 set_plist() { plutil -replace "$1" -string "$2" "$copy/Contents/Info.plist"; }
@@ -74,23 +81,12 @@ rejects "an app without the license" \
 
 fresh_copy
 mv "$copy" "$tmp/TailmixMenu.app"
-if output=$("$check" "$tmp/TailmixMenu.app" "$version" 2>&1); then
-	fail "a wrong file name was accepted"
-elif [ "$output" != "error: the file name is 'TailmixMenu.app', expected 'Tailmix Menu Bar.app'" ]; then
-	fail "a wrong file name was rejected for another reason"
-else
-	pass "rejects a wrong file name"
-fi
+expect_rejection "a wrong file name" "$tmp/TailmixMenu.app" \
+	"error: the file name is 'TailmixMenu.app', expected 'Tailmix Menu Bar.app'"
 
 fresh_copy
 touch "$copy/Contents/Resources/added-after-signing"
-if output=$("$check" "$copy" "$version" 2>&1); then
-	fail "a broken signature was accepted"
-else
-	case $output in
-	*"error: the signature is not valid"*) pass "rejects a broken signature" ;;
-	*) fail "a broken signature was rejected for another reason" ;;
-	esac
-fi
+# codesign prints its own explanation before the error.
+expect_rejection "a broken signature" "$copy" "*error: the signature is not valid*"
 
 [ "$failures" = 0 ]
