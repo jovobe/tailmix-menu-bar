@@ -87,7 +87,7 @@ function pr(overrides: Partial<MergedPullRequest> = {}): MergedPullRequest {
 
 describe("planRelease", () => {
   test("a minor PR on top of v1.0.0 releases 1.1.0", () => {
-    const plan = planRelease({ latestTag: "v1.0.0", prs: [pr()], sha: SHA });
+    const plan = planRelease({ latestRelease: "v1.0.0", prs: [pr()], sha: SHA });
     expect(plan).toEqual({
       release: true,
       version: "1.1.0",
@@ -107,8 +107,8 @@ describe("planRelease", () => {
     ["v2.3.4", "release:minor", "2.4.0"],
     ["v2.3.4", "release:patch", "2.3.5"],
     ["v1.9.9", "release:minor", "1.10.0"],
-  ])("%s with %s releases %s", (latestTag, label, version) => {
-    const plan = planRelease({ latestTag, prs: [pr({ labels: ["enhancement", label] })], sha: SHA });
+  ])("%s with %s releases %s", (latestRelease, label, version) => {
+    const plan = planRelease({ latestRelease, prs: [pr({ labels: ["enhancement", label] })], sha: SHA });
     expect(plan.release).toBe(true);
     if (!plan.release) return;
     expect(plan.version).toBe(version);
@@ -121,17 +121,17 @@ describe("planRelease", () => {
     ["release:minor", "0.1.0"],
     ["release:patch", "0.0.1"],
   ])("without a previous tag, %s releases %s", (label, version) => {
-    const plan = planRelease({ latestTag: null, prs: [pr({ labels: [label] })], sha: SHA });
+    const plan = planRelease({ latestRelease: null, prs: [pr({ labels: [label] })], sha: SHA });
     expect(plan.release && plan.version).toBe(version);
   });
 
   test("release:none does not release", () => {
-    const plan = planRelease({ latestTag: "v1.4.2", prs: [pr({ labels: ["release:none"] })], sha: SHA });
+    const plan = planRelease({ latestRelease: "v1.4.2", prs: [pr({ labels: ["release:none"] })], sha: SHA });
     expect(plan).toEqual({ release: false, warnings: [] });
   });
 
   test("a direct push does not release and warns", () => {
-    const plan = planRelease({ latestTag: "v1.4.2", prs: [], sha: SHA });
+    const plan = planRelease({ latestRelease: "v1.4.2", prs: [], sha: SHA });
     expect(plan.release).toBe(false);
     expect(plan.warnings).toHaveLength(1);
     expect(plan.warnings[0]).toContain("direct push");
@@ -143,7 +143,7 @@ describe("planRelease", () => {
     ["two release labels", ["release:minor", "release:major"], "exactly one"],
     ["an unknown release label", ["release:huge"], "release:huge"],
   ])("a PR with %s releases a patch with a warning in the notes", (_, labels, problem) => {
-    const plan = planRelease({ latestTag: "v1.4.2", prs: [pr({ labels })], sha: SHA });
+    const plan = planRelease({ latestRelease: "v1.4.2", prs: [pr({ labels })], sha: SHA });
     expect(plan.release).toBe(true);
     if (!plan.release) return;
     expect(plan.version).toBe("1.4.3");
@@ -171,7 +171,7 @@ describe("planRelease", () => {
       "## Test plan",
       "- [x] swift test",
     ].join("\n");
-    const plan = planRelease({ latestTag: "v1.0.0", prs: [pr({ body })], sha: SHA });
+    const plan = planRelease({ latestRelease: "v1.0.0", prs: [pr({ body })], sha: SHA });
     expect(plan.release && plan.notes).toBe(
       "The menu can be searched.\n\n### What you have to do\n\nNothing.\n\n" +
         "PR [#70](https://github.com/jovobe/tailmix-menu-bar/pull/70): Add a search field",
@@ -186,7 +186,7 @@ describe("planRelease", () => {
     ["a null body, as GitHub returns for an empty one", null],
     ["only the Claude Code attribution", `## Release notes\n\n${ATTRIBUTION}\n`],
   ])("falls back to the PR title when the release notes section is %s", (_, body) => {
-    const plan = planRelease({ latestTag: "v1.0.0", prs: [pr({ body })], sha: SHA });
+    const plan = planRelease({ latestRelease: "v1.0.0", prs: [pr({ body })], sha: SHA });
     expect(plan.release && plan.notes).toBe(
       "Add a search field\n\nPR [#70](https://github.com/jovobe/tailmix-menu-bar/pull/70): Add a search field",
     );
@@ -198,7 +198,7 @@ describe("planRelease", () => {
     ["with blank lines around it", `## Release notes\n\nThe menu can be searched.\n\n\n${ATTRIBUTION}\n\n\n`],
     ["with Windows line endings", `## Release notes\r\n\r\nThe menu can be searched.\r\n\r\n${ATTRIBUTION}\r\n`],
   ])("the release notes leave out a trailing Claude Code attribution %s", (_, body) => {
-    const plan = planRelease({ latestTag: "v1.0.0", prs: [pr({ body })], sha: SHA });
+    const plan = planRelease({ latestRelease: "v1.0.0", prs: [pr({ body })], sha: SHA });
     expect(plan.release && plan.notes).toBe(
       "The menu can be searched.\n\nPR [#70](https://github.com/jovobe/tailmix-menu-bar/pull/70): Add a search field",
     );
@@ -206,7 +206,7 @@ describe("planRelease", () => {
 
   test("the release notes keep a Claude Code attribution that is not their last line", () => {
     const body = `## Release notes\n\nThe menu can be searched.\n\n${ATTRIBUTION}\n\nNothing to do.\n`;
-    const plan = planRelease({ latestTag: "v1.0.0", prs: [pr({ body })], sha: SHA });
+    const plan = planRelease({ latestRelease: "v1.0.0", prs: [pr({ body })], sha: SHA });
     expect(plan.release && plan.notes).toBe(
       `The menu can be searched.\n\n${ATTRIBUTION}\n\nNothing to do.\n\n` +
         "PR [#70](https://github.com/jovobe/tailmix-menu-bar/pull/70): Add a search field",
@@ -225,7 +225,7 @@ describe("planRelease", () => {
     ["inline code that looks like a fence", "```tailmix up``` works."],
   ])("the release notes keep %s whole and still stop at the next section", (_, notes) => {
     const body = `## Release notes\n\n${notes}\n\nThat is all.\n\n## Test plan\n- swift test`;
-    const plan = planRelease({ latestTag: "v1.0.0", prs: [pr({ body })], sha: SHA });
+    const plan = planRelease({ latestRelease: "v1.0.0", prs: [pr({ body })], sha: SHA });
     expect(plan.release && plan.notes).toBe(
       `${notes}\n\nThat is all.\n\n` +
         "PR [#70](https://github.com/jovobe/tailmix-menu-bar/pull/70): Add a search field",
@@ -234,28 +234,55 @@ describe("planRelease", () => {
 
   test("a release notes heading inside a code block does not start the notes", () => {
     const body = "```md\n## Release notes\n\nAn example.\n```\n\n## Release notes\n\nThe menu can be searched.";
-    const plan = planRelease({ latestTag: "v1.0.0", prs: [pr({ body })], sha: SHA });
+    const plan = planRelease({ latestRelease: "v1.0.0", prs: [pr({ body })], sha: SHA });
     expect(plan.release && plan.notes).toStartWith("The menu can be searched.\n\nPR [#70]");
   });
 
   test("a fence that is never closed before the release notes does not hide them", () => {
     const body = "## Summary\n\n```sh\nswift test\n\n## Release notes\n\nThe menu can be searched.";
-    const plan = planRelease({ latestTag: "v1.0.0", prs: [pr({ body })], sha: SHA });
+    const plan = planRelease({ latestRelease: "v1.0.0", prs: [pr({ body })], sha: SHA });
     expect(plan.release && plan.notes).toStartWith("The menu can be searched.\n\nPR [#70]");
   });
 
-  test("rejects a latest tag that is not vMAJOR.MINOR.PATCH", () => {
-    expect(() => planRelease({ latestTag: "v1.0", prs: [pr()], sha: SHA })).toThrow("v1.0");
+  test("rejects a latest release that is not vMAJOR.MINOR.PATCH", () => {
+    expect(() => planRelease({ latestRelease: "v1.0", prs: [pr()], sha: SHA })).toThrow("v1.0");
   });
 
   test("a commit that already carries a version tag is not released again", () => {
-    const plan = planRelease({ latestTag: "v1.5.0", commitTag: "v1.4.3", prs: [pr()], sha: SHA });
+    const plan = planRelease({ latestRelease: "v1.5.0", commitTag: "v1.4.3", prs: [pr()], sha: SHA });
     expect(plan.release).toBe(false);
     expect(plan.warnings).toHaveLength(1);
     expect(plan.warnings[0]).toContain("already released as v1.4.3");
   });
 
-  describe("several PRs merged since the latest tag (a queued run was cancelled)", () => {
+  test.each([
+    ["the bump leads to the unfinished version", "v1.0.0", "v1.1.0", "release:minor", "1.1.1"],
+    ["the bump leads below it", "v1.9.0", "v1.10.0", "release:patch", "1.10.1"],
+    ["the bump leads above it", "v1.0.0", "v1.0.1", "release:minor", "1.1.0"],
+    ["the first release is unfinished", null, "v1.0.0", "release:major", "1.0.1"],
+  ])("never reuses the version of an older, unfinished release: %s", (_, latestRelease, unpublishedTag, label, version) => {
+    const plan = planRelease({ latestRelease, unpublishedTag, prs: [pr({ labels: [label] })], sha: SHA });
+    expect(plan.release && plan.version).toBe(version);
+  });
+
+  test("an unfinished release keeps its version, even when a label was changed since", () => {
+    const plan = planRelease({
+      latestRelease: "v1.0.0",
+      unpublishedTag: "v1.1.0",
+      commitTag: "v1.1.0",
+      prs: [pr({ labels: ["release:major"] })],
+      sha: SHA,
+    });
+    expect(plan.release && plan.version).toBe("1.1.0");
+  });
+
+  test("a commit older than the highest tag is not released", () => {
+    const plan = planRelease({ latestRelease: "v1.0.0", newerTag: "v1.1.0", unpublishedTag: "v1.1.0", prs: [pr()], sha: SHA });
+    expect(plan.release).toBe(false);
+    expect(plan.warnings[0]).toContain("older than v1.1.0");
+  });
+
+  describe("several PRs merged since the latest release", () => {
     const EARLIER = "1111111111111111111111111111111111111111";
     const earlier = (overrides: Partial<MergedPullRequest> = {}) =>
       pr({
@@ -269,7 +296,7 @@ describe("planRelease", () => {
       });
 
     test("releases them together under the highest bump, with every PR's notes in merge order", () => {
-      const plan = planRelease({ latestTag: "v1.0.0", prs: [earlier(), pr()], sha: SHA });
+      const plan = planRelease({ latestRelease: "v1.0.0", prs: [earlier(), pr()], sha: SHA });
       expect(plan.release && plan.version).toBe("1.1.0");
       expect(plan.release && plan.notes).toBe(
         "The exit node list is complete again.\n\n" +
@@ -292,7 +319,7 @@ describe("planRelease", () => {
       ["a fence before the attribution", `\`\`\`\nopen the app\n\n${ATTRIBUTION}`],
     ])("%s that is never closed doesn't swallow a later PR's notes", (_, notes) => {
       const plan = planRelease({
-        latestTag: "v1.0.0",
+        latestRelease: "v1.0.0",
         prs: [earlier({ body: `## Release notes\n\n${notes}` }), pr()],
         sha: SHA,
       });
@@ -308,7 +335,7 @@ describe("planRelease", () => {
 
     test("an earlier major PR is not hidden by a later patch PR", () => {
       const plan = planRelease({
-        latestTag: "v1.4.2",
+        latestRelease: "v1.4.2",
         prs: [earlier({ labels: ["release:major"] }), pr({ labels: ["release:patch"] })],
         sha: SHA,
       });
@@ -317,7 +344,7 @@ describe("planRelease", () => {
 
     test("release:none PRs add neither a bump nor notes", () => {
       const plan = planRelease({
-        latestTag: "v1.0.0",
+        latestRelease: "v1.0.0",
         prs: [earlier({ labels: ["release:none"] }), pr({ labels: ["release:patch"] })],
         sha: SHA,
       });
@@ -327,7 +354,7 @@ describe("planRelease", () => {
 
     test("only release:none PRs do not release", () => {
       const plan = planRelease({
-        latestTag: "v1.0.0",
+        latestRelease: "v1.0.0",
         prs: [earlier({ labels: ["release:none"] }), pr({ labels: ["release:none"] })],
         sha: SHA,
       });
@@ -336,7 +363,7 @@ describe("planRelease", () => {
 
     test("an earlier PR without a valid label counts as a patch and is warned about", () => {
       const plan = planRelease({
-        latestTag: "v1.0.0",
+        latestRelease: "v1.0.0",
         prs: [earlier({ labels: [] }), pr({ labels: ["release:none"] })],
         sha: SHA,
       });
@@ -346,7 +373,7 @@ describe("planRelease", () => {
     });
 
     test("a direct push on top of unreleased PRs releases those PRs and warns about the push", () => {
-      const plan = planRelease({ latestTag: "v1.0.0", prs: [earlier()], sha: SHA });
+      const plan = planRelease({ latestRelease: "v1.0.0", prs: [earlier()], sha: SHA });
       expect(plan.release && plan.version).toBe("1.0.1");
       expect(plan.release && plan.notes).toContain("#68");
       expect(plan.warnings).toHaveLength(1);
