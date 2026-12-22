@@ -7,13 +7,13 @@
   <key>CFBundleExecutable</key>
   <string>TailmixMenu</string>
   <key>CFBundleIdentifier</key>
-  <string>io.github.maisem.tailmix.menu</string>
+  <string>io.github.jovobe.tailmix-menu-bar</string>
   <key>CFBundleInfoDictionaryVersion</key>
   <string>6.0</string>
   <key>CFBundleName</key>
-  <string>tailmix Menu</string>
+  <string>Tailmix Menu Bar</string>
   <key>CFBundleDisplayName</key>
-  <string>tailmix Menu</string>
+  <string>Tailmix Menu Bar</string>
   <key>CFBundlePackageType</key>
   <string>APPL</string>
   <key>CFBundleShortVersionString</key>
@@ -25,8 +25,8 @@
   <key>LSUIElement</key>
   <true/>
   <key>NSAppleEventsUsageDescription</key>
-  <string>tailmix Menu asks for an administrator password once to let you control tailmix.</string>
+  <string>Tailmix Menu Bar asks for an administrator password once to let you control tailmix.</string>
   <key>NSHumanReadableCopyright</key>
-  <string>BSD-3-Clause</string>
+  <string>Copyright © 2026 Johan M. von Behren. Portions copyright © 2026 Maisem Ali. BSD-3-Clause.</string>
 </dict>
 </plist>

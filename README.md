@@ -1,6 +1,11 @@
-# tailmix Menu
+# Tailmix Menu Bar
 
-A macOS menu bar app for tailmix. From the menu bar you can:
+An unofficial macOS menu bar app for
+[tailmix](https://github.com/maisem/tailmix). It is not made or supported by the
+tailmix project, so please report problems with the app in
+[this repository](https://github.com/jovobe/tailmix-menu-bar/issues).
+
+From the menu bar you can:
 
 - connect and disconnect each profile;
 - pick an exit node from any connected profile, grouped by profile and, for
@@ -14,7 +19,7 @@ and reads the state every few seconds and each time the menu opens.
 ## Requirements
 
 - macOS 13 or newer
-- tailmix installed and running (see the
+- tailmix v0.1.23 or newer, installed and running (see the
   [tailmix README](https://github.com/maisem/tailmix#install))
 - Swift 5.9 or newer, from Xcode or the Command Line Tools, to build it
 
@@ -22,8 +27,8 @@ and reads the state every few seconds and each time the menu opens.
 
 ```sh
 ./build-app.sh                         # from the repository root
-cp -R "build/tailmix Menu.app" /Applications/
-open "/Applications/tailmix Menu.app"
+cp -R "build/Tailmix Menu Bar.app" /Applications/
+open "/Applications/Tailmix Menu Bar.app"
 ```
 
 `UNIVERSAL=1 ./build-app.sh` builds for both Apple silicon and Intel Macs, which
@@ -66,4 +71,9 @@ The package has two targets:
 - `TailmixMenu` contains the AppKit status item and menu.
 
 To use another daemon socket directory, run
-`defaults write io.github.maisem.tailmix.menu SocketDirectory /path/to/dir`.
+`defaults write io.github.jovobe.tailmix-menu-bar SocketDirectory /path/to/dir`.
+
+## License
+
+BSD-3-Clause, see [LICENSE](LICENSE). It also carries tailmix's copyright
+notice, because the app's models mirror tailmix's control API.
