@@ -79,11 +79,16 @@ The names must match exactly, because the release workflow reads them.
 
 The app becomes a tailmix operator by running a shell command through AppleScript with administrator privileges. The hardened runtime, which notarization requires, might block that. Check it before the first release.
 
-- [ ] Build the app with the build script, passing the identity from step 1 as the signing identity. That also turns on the hardened runtime. The README describes the script's inputs.
+- [ ] Build the app with the identity from step 1. That also turns on the hardened runtime. The README describes the build script's inputs.
+
+  ```sh
+  CODESIGN_IDENTITY="Developer ID Application: <name> (<team ID>)" ./build-app.sh
+  ```
+
 - [ ] Check the signature:
 
   ```sh
-  codesign -dvv "<path to the built app>"
+  codesign -dvv "build/Tailmix Menu Bar.app"
   ```
 
   It must show `flags=0x10000(runtime)`, `Authority=Developer ID Application: …` and a `Timestamp=` line. `Signature=adhoc` means the identity wasn't used.
@@ -119,7 +124,7 @@ The app becomes a tailmix operator by running a shell command through AppleScrip
 
   ```sh
   codesign --force --options runtime --timestamp --entitlements entitlements.plist \
-    --sign "Developer ID Application: <name> (<team ID>)" "<path to the built app>"
+    --sign "Developer ID Application: <name> (<team ID>)" "build/Tailmix Menu Bar.app"
   ```
 
   Say on #7 whether that fixed it.

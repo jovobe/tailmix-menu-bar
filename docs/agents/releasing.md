@@ -2,7 +2,7 @@
 
 How a merged PR becomes a version. The rules for labelling a PR and writing its release notes are in the "Releases" section of `CLAUDE.md`; this file explains the machinery behind them.
 
-**Status: only the PR check is live.** The release workflow on `main` is #8. Until it exists, merging releases nothing, and the sections marked _(planned)_ describe what #8 has to build.
+**Status: only the PR checks are live.** The release workflow on `main` is #8. Until it exists, merging releases nothing, and the sections marked _(planned)_ describe what #8 has to build.
 
 ## Where the version lives
 
@@ -15,8 +15,10 @@ Only in `vX.Y.Z` git tags. No file holds a version and CI never commits to `main
   - `planRelease`: what a push to `main` releases, as a version, tag and release notes, or no release; plus warnings.
 - **`check-pr.ts`** and **`plan-release.ts`** next to it: thin CLIs that read facts as JSON on stdin. Each has an example command at the top.
 - **`.github/workflows/release-label.yml`**: tests and type-checks the scripts, then checks the PR. It also runs when labels change, so fixing a label turns it green without a push. The check blocks a merge only if branch protection on `main` requires it.
+- **`.github/workflows/app.yml`**: runs the Swift tests on every PR and builds the universal app on macOS with `build-app.sh`, signed ad hoc and without secrets.
+- **`.github/release/check-app.sh`**: checks a built app's name, bundle ID, version, architectures, license text and signature. `check-app.test.sh` proves on every PR that it rejects a wrong app. Both need macOS.
 
-The scripts run with bun, in CI only. To test them locally, from the repo root:
+The TypeScript scripts run with bun, in CI only. To test them locally, from the repo root:
 
 ```sh
 bun install --cwd .github/release
