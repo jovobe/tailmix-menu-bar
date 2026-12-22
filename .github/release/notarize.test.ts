@@ -23,7 +23,9 @@ case "$1 $2" in
   echo '{"id":"${ID}","message":"Successfully uploaded file","path":"/x.zip"}' ;;
 "notarytool wait") ;;
 "notarytool info") echo "{\\"id\\":\\"${ID}\\",\\"status\\":\\"$(next "$SANDBOX/statuses")\\"}" ;;
-"notarytool log") echo '{"issues":[{"message":"The signature of the binary is invalid."}]}' ;;
+"notarytool log") # <id> <output path>, which notarytool requires
+  [ "$#" = 10 ] || exit 64
+  echo '{"issues":[{"message":"The signature of the binary is invalid."}]}' > "$4" ;;
 "stapler staple") exit "$(next "$SANDBOX/staple-exits")" ;;
 *) exit 64 ;;
 esac`;
