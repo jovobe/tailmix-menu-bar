@@ -40,11 +40,15 @@ bun run --cwd .github/release tsc
 
 Every PR merged since the highest tag counts, not just the last one. So a `release:none` merge or a direct push still releases earlier PRs that haven't been released.
 
-The notes are each PR's `## Release notes` section in merge order, followed by a link to the PR. A section ends at the next `#` or `##` heading; HTML comments and a trailing "🤖 Generated with" line are dropped. If the section is missing or empty, the PR title is used.
+The notes are each PR's `## Release notes` section in merge order, followed by a link to the PR. A section ends at the next `#` or `##` heading outside a fenced code block, and a fence that is never closed gets closed; HTML comments and a trailing "🤖 Generated with" line are dropped. If the section is missing or empty, the PR title is used.
 
 ## The release workflow _(planned)_
 
-- It collects the facts for `plan-release.ts`: the highest tag, a version tag already on the pushed commit, and every PR merged since the highest tag, oldest first. Before the first tag, only the pushed commit's PR counts.
+- It collects the facts for `plan-release.ts`, whose header describes the input: the highest tag, a version tag already on the pushed commit, and every PR merged since the highest tag, oldest first.
+  - Check out with `fetch-depth: 0`, and read the tags from GitHub with `git ls-remote --tags origin`. For an annotated tag, the commit is on the `^{}` line. Take the highest version, not the newest tag.
+  - Walk `git log --first-parent --reverse --format=%H <highest tag>..<pushed commit>`. Before the first tag, use only the pushed commit (`-1 <pushed commit>`).
+  - For each commit, ask `gh api repos/{owner}/{repo}/commits/<commit>/pulls` and keep only a PR with a `merged_at` whose `merge_commit_sha` **is that commit**. GitHub also returns PRs that merely contain the commit, and `planRelease` doesn't deduplicate, so without `--first-parent` and this filter a PR's notes could appear twice or a PR merged into another branch could count.
+  - The job needs `pull-requests: read`.
 - Runs on `main` go one at a time and are never cancelled in progress, so each run sees the tag the previous one created.
 - It builds, signs, notarizes, staples, zips and verifies the app, and only then creates the tag and GitHub Release together with the zip. A failed run therefore leaves no version behind.
 - Pushes that only touch paths `release:none` allows start no run, except changes to the release workflow or its scripts. Keep its path filter in step with `NONE_DIRS` and `NONE_FILES` in `release-plan.ts`. A PR with a real bump label that only touches those paths is released by the next run.

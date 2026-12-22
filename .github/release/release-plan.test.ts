@@ -92,7 +92,7 @@ describe("planRelease", () => {
       release: true,
       version: "1.1.0",
       gitTag: "v1.1.0",
-      body:
+      notes:
         "The menu has a search field.\n\n" +
         "PR [#70](https://github.com/jovobe/tailmix-menu-bar/pull/70): Add a search field",
       warnings: [],
@@ -142,7 +142,7 @@ describe("planRelease", () => {
     ["no release label", ["bug"], "no release:* label"],
     ["two release labels", ["release:minor", "release:major"], "exactly one"],
     ["an unknown release label", ["release:huge"], "release:huge"],
-  ])("a PR with %s releases a patch with a warning in the body", (_, labels, problem) => {
+  ])("a PR with %s releases a patch with a warning in the notes", (_, labels, problem) => {
     const plan = planRelease({ latestTag: "v1.4.2", prs: [pr({ labels })], sha: SHA });
     expect(plan.release).toBe(true);
     if (!plan.release) return;
@@ -151,8 +151,8 @@ describe("planRelease", () => {
     expect(plan.warnings[0]).toContain(problem);
     expect(plan.warnings[0]).toContain("PR #70");
     expect(plan.warnings[0]).toContain("patch");
-    expect(plan.body.startsWith("> [!WARNING]\n> ")).toBe(true);
-    expect(plan.body).toContain(plan.warnings[0]!);
+    expect(plan.notes.startsWith("> [!WARNING]\n> ")).toBe(true);
+    expect(plan.notes).toContain(plan.warnings[0]!);
   });
 
   test("the release notes stop at the next section and keep their own sub-headings", () => {
@@ -172,7 +172,7 @@ describe("planRelease", () => {
       "- [x] swift test",
     ].join("\n");
     const plan = planRelease({ latestTag: "v1.0.0", prs: [pr({ body })], sha: SHA });
-    expect(plan.release && plan.body).toBe(
+    expect(plan.release && plan.notes).toBe(
       "The menu can be searched.\n\n### What you have to do\n\nNothing.\n\n" +
         "PR [#70](https://github.com/jovobe/tailmix-menu-bar/pull/70): Add a search field",
     );
@@ -183,10 +183,11 @@ describe("planRelease", () => {
     ["empty", "## Release notes\n\n## Test plan\n- swift test"],
     ["only a template comment", "## Release notes\n<!-- what changed for users -->\n"],
     ["an empty body", ""],
+    ["a null body, as GitHub returns for an empty one", null],
     ["only the Claude Code attribution", `## Release notes\n\n${ATTRIBUTION}\n`],
   ])("falls back to the PR title when the release notes section is %s", (_, body) => {
     const plan = planRelease({ latestTag: "v1.0.0", prs: [pr({ body })], sha: SHA });
-    expect(plan.release && plan.body).toBe(
+    expect(plan.release && plan.notes).toBe(
       "Add a search field\n\nPR [#70](https://github.com/jovobe/tailmix-menu-bar/pull/70): Add a search field",
     );
   });
@@ -198,7 +199,7 @@ describe("planRelease", () => {
     ["with Windows line endings", `## Release notes\r\n\r\nThe menu can be searched.\r\n\r\n${ATTRIBUTION}\r\n`],
   ])("the release notes leave out a trailing Claude Code attribution %s", (_, body) => {
     const plan = planRelease({ latestTag: "v1.0.0", prs: [pr({ body })], sha: SHA });
-    expect(plan.release && plan.body).toBe(
+    expect(plan.release && plan.notes).toBe(
       "The menu can be searched.\n\nPR [#70](https://github.com/jovobe/tailmix-menu-bar/pull/70): Add a search field",
     );
   });
@@ -206,10 +207,41 @@ describe("planRelease", () => {
   test("the release notes keep a Claude Code attribution that is not their last line", () => {
     const body = `## Release notes\n\nThe menu can be searched.\n\n${ATTRIBUTION}\n\nNothing to do.\n`;
     const plan = planRelease({ latestTag: "v1.0.0", prs: [pr({ body })], sha: SHA });
-    expect(plan.release && plan.body).toBe(
+    expect(plan.release && plan.notes).toBe(
       `The menu can be searched.\n\n${ATTRIBUTION}\n\nNothing to do.\n\n` +
         "PR [#70](https://github.com/jovobe/tailmix-menu-bar/pull/70): Add a search field",
     );
+  });
+
+  test.each([
+    ["a backtick fence", "```sh\n# Quit the app\n## then\n```"],
+    ["a tilde fence", "~~~\n# Quit the app\n~~~"],
+    ["a longer fence that contains a shorter one", "````md\n```\n# Quit the app\n```\n# Open it\n````"],
+    ["a fence that contains the other kind", "```\n~~~\n# Quit the app\n```"],
+    ["a fence that contains one with an info string", "```\n```sh\n# Quit the app\n```"],
+    ["a fence in a list", "- Run this:\n\n  ```sh\n  # Quit the app\n  ```"],
+    ["a fence that starts a list item", "- ```sh\n  # Quit the app\n  ```"],
+    ["an indented fence outside a list", "Run this:\n\n  ```sh\n# Quit the app\n  ```"],
+    ["inline code that looks like a fence", "```tailmix up``` works."],
+  ])("the release notes keep %s whole and still stop at the next section", (_, notes) => {
+    const body = `## Release notes\n\n${notes}\n\nThat is all.\n\n## Test plan\n- swift test`;
+    const plan = planRelease({ latestTag: "v1.0.0", prs: [pr({ body })], sha: SHA });
+    expect(plan.release && plan.notes).toBe(
+      `${notes}\n\nThat is all.\n\n` +
+        "PR [#70](https://github.com/jovobe/tailmix-menu-bar/pull/70): Add a search field",
+    );
+  });
+
+  test("a release notes heading inside a code block does not start the notes", () => {
+    const body = "```md\n## Release notes\n\nAn example.\n```\n\n## Release notes\n\nThe menu can be searched.";
+    const plan = planRelease({ latestTag: "v1.0.0", prs: [pr({ body })], sha: SHA });
+    expect(plan.release && plan.notes).toStartWith("The menu can be searched.\n\nPR [#70]");
+  });
+
+  test("a fence that is never closed before the release notes does not hide them", () => {
+    const body = "## Summary\n\n```sh\nswift test\n\n## Release notes\n\nThe menu can be searched.";
+    const plan = planRelease({ latestTag: "v1.0.0", prs: [pr({ body })], sha: SHA });
+    expect(plan.release && plan.notes).toStartWith("The menu can be searched.\n\nPR [#70]");
   });
 
   test("rejects a latest tag that is not vMAJOR.MINOR.PATCH", () => {
@@ -239,7 +271,7 @@ describe("planRelease", () => {
     test("releases them together under the highest bump, with every PR's notes in merge order", () => {
       const plan = planRelease({ latestTag: "v1.0.0", prs: [earlier(), pr()], sha: SHA });
       expect(plan.release && plan.version).toBe("1.1.0");
-      expect(plan.release && plan.body).toBe(
+      expect(plan.release && plan.notes).toBe(
         "The exit node list is complete again.\n\n" +
           "PR [#68](https://github.com/jovobe/tailmix-menu-bar/pull/68): Fix the exit node list\n\n" +
           "---\n\n" +
@@ -247,6 +279,31 @@ describe("planRelease", () => {
           "PR [#70](https://github.com/jovobe/tailmix-menu-bar/pull/70): Add a search field",
       );
       expect(plan.warnings).toEqual([]);
+    });
+
+    // Rendered the way GitHub does it, a later PR's link only works outside a code block.
+    test.each([
+      ["a backtick fence", "```sh\nopen the app"],
+      ["a tilde fence", "~~~\nopen the app"],
+      ["a longer fence", "````\n```\nopen the app\n```"],
+      ["a fence with an indent", "   ```\nopen the app"],
+      ["a fence in a list", "- Run:\n\n  ```sh\n  open the app"],
+      ["a fence in a list, followed by another section", "- Run:\n\n  ```sh\n  open the app\n\n## Test plan\n- swift test"],
+      ["a fence before the attribution", `\`\`\`\nopen the app\n\n${ATTRIBUTION}`],
+    ])("%s that is never closed doesn't swallow a later PR's notes", (_, notes) => {
+      const plan = planRelease({
+        latestTag: "v1.0.0",
+        prs: [earlier({ body: `## Release notes\n\n${notes}` }), pr()],
+        sha: SHA,
+      });
+      if (!plan.release) throw new Error("expected a release");
+      const html = Bun.markdown.html(plan.notes);
+      expect(html).toContain("open the app");
+      expect(html).not.toContain("swift test");
+      expect(html).not.toContain("Generated with");
+      expect(html).toContain('<a href="https://github.com/jovobe/tailmix-menu-bar/pull/68">');
+      expect(html).toContain("<p>The menu has a search field.</p>");
+      expect(html).toContain('<a href="https://github.com/jovobe/tailmix-menu-bar/pull/70">');
     });
 
     test("an earlier major PR is not hidden by a later patch PR", () => {
@@ -265,7 +322,7 @@ describe("planRelease", () => {
         sha: SHA,
       });
       expect(plan.release && plan.version).toBe("1.0.1");
-      expect(plan.release && plan.body).not.toContain("#68");
+      expect(plan.release && plan.notes).not.toContain("#68");
     });
 
     test("only release:none PRs do not release", () => {
@@ -291,7 +348,7 @@ describe("planRelease", () => {
     test("a direct push on top of unreleased PRs releases those PRs and warns about the push", () => {
       const plan = planRelease({ latestTag: "v1.0.0", prs: [earlier()], sha: SHA });
       expect(plan.release && plan.version).toBe("1.0.1");
-      expect(plan.release && plan.body).toContain("#68");
+      expect(plan.release && plan.notes).toContain("#68");
       expect(plan.warnings).toHaveLength(1);
       expect(plan.warnings[0]).toContain("direct push");
     });
