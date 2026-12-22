@@ -2,8 +2,6 @@
 
 How a merged PR becomes a version. The rules for labelling a PR and writing its release notes are in the "Releases" section of `CLAUDE.md`; this file explains the machinery behind them.
 
-**Status: only the PR checks are live.** The release workflow on `main` is #8. Until it exists, merging releases nothing, and the sections marked _(planned)_ describe what #8 has to build.
-
 ## Where the version lives
 
 Only in `vX.Y.Z` git tags. No file holds a version and CI never commits to `main`. The next version is the highest tag (by version, not by date), bumped by the highest label among the PRs merged since. Without any tag the bump starts from 0.0.0, so `release:major` gives v1.0.0.
@@ -14,11 +12,13 @@ Only in `vX.Y.Z` git tags. No file holds a version and CI never commits to `main
   - `checkPullRequest`: the verdict on a PR's labels and changed files.
   - `planRelease`: what a push to `main` releases, as a version, tag and release notes, or no release; plus warnings.
 - **`check-pr.ts`** and **`plan-release.ts`** next to it: thin CLIs that read facts as JSON on stdin. Each has an example command at the top.
+- **`.github/workflows/release.yml`**: releases on a push to `main`. See [The release workflow](#the-release-workflow).
+- **The shell scripts in `.github/release/`**: one per step of the release workflow. Each has its inputs and an example at the top.
 - **`.github/workflows/release-label.yml`**: tests and type-checks the scripts, then checks the PR. It also runs when labels change, so fixing a label turns it green without a push. The check blocks a merge only if branch protection on `main` requires it.
 - **`.github/workflows/app.yml`**: runs the Swift tests on every PR and builds the universal app on macOS with `build-app.sh`, signed ad hoc and without secrets.
-- **`.github/release/check-app.sh`**: checks a built app's name, bundle ID, version, architectures, license text and signature. `check-app.test.sh` proves on every PR that it rejects a wrong app. Both need macOS.
+- **`check-app.sh`** checks a built app's name, bundle ID, version, architectures, license text and signature. **`check-notarized.sh`** checks who signed it, the stapled ticket and Gatekeeper's assessment. Their `.test.sh` files prove on every PR that they reject a wrong app. All of them need macOS.
 
-The TypeScript scripts run with bun, in CI only. To test them locally, from the repo root:
+The TypeScript scripts run with bun, in CI only. The `*.test.ts` files also cover `collect-facts.sh`, `notarize.sh` and `publish-release.sh`, with stand-ins for `gh` and Apple's tools. To run them locally, from the repo root:
 
 ```sh
 bun install --cwd .github/release
@@ -27,8 +27,6 @@ bun run --cwd .github/release tsc
 ```
 
 ## What a push to `main` releases
-
-`planRelease` already decides this; the workflow that acts on it is planned.
 
 | Push                                                   | Release                                      |
 | ------------------------------------------------------ | -------------------------------------------- |
@@ -42,23 +40,37 @@ Every PR merged since the highest tag counts, not just the last one. So a `relea
 
 The notes are each PR's `## Release notes` section in merge order, followed by a link to the PR. A section ends at the next `#` or `##` heading outside a fenced code block, and a fence that is never closed gets closed; HTML comments and a trailing "🤖 Generated with" line are dropped. If the section is missing or empty, the PR title is used.
 
-## The release workflow _(planned)_
+## The release workflow
 
-- It collects the facts for `plan-release.ts`, whose header describes the input: the highest tag, a version tag already on the pushed commit, and every PR merged since the highest tag, oldest first.
-  - Check out with `fetch-depth: 0`, and read the tags from GitHub with `git ls-remote --tags origin`. For an annotated tag, the commit is on the `^{}` line. Take the highest version, not the newest tag.
-  - Walk `git log --first-parent --reverse --format=%H <highest tag>..<pushed commit>`. Before the first tag, use only the pushed commit (`-1 <pushed commit>`).
-  - For each commit, ask `gh api repos/{owner}/{repo}/commits/<commit>/pulls` and keep only a PR with a `merged_at` whose `merge_commit_sha` **is that commit**. GitHub also returns PRs that merely contain the commit, and `planRelease` doesn't deduplicate, so without `--first-parent` and this filter a PR's notes could appear twice or a PR merged into another branch could count.
-  - The job needs `pull-requests: read`.
-- Runs on `main` go one at a time and are never cancelled in progress, so each run sees the tag the previous one created.
-- It builds, signs, notarizes, staples, zips and verifies the app, and only then creates the tag and GitHub Release together with the zip. A failed run therefore leaves no version behind.
-- Pushes that only touch paths `release:none` allows start no run, except changes to the release workflow or its scripts. Keep its path filter in step with `NONE_DIRS` and `NONE_FILES` in `release-plan.ts`. A PR with a real bump label that only touches those paths is released by the next run.
-- Signing needs the secrets from [signing-setup.md](signing-setup.md).
+Four jobs, each only after the one before it succeeded. Without a release, only the first one runs.
 
-## Fixing things after a merge _(planned)_
+1. **plan** tests the scripts, collects the merged PRs (`collect-facts.sh`) and computes the version and notes.
+2. **test** runs the Swift tests.
+3. **sign** builds the app with the Developer ID, has it notarized, staples the ticket and zips the app. Then it unpacks that zip and checks the app in it. This is the only job in the `release` environment, so the only one that can read the [signing secrets](signing-setup.md). The certificate is in a temporary keychain that is removed right after the build.
+4. **release** creates the tag and the GitHub Release together with the zip. It is the only job that can write to the repository's contents.
+
+What isn't obvious from the workflow file:
+
+- **Runs queue** and are never cancelled in progress. GitHub doesn't guarantee their order, but a run that starts after a newer commit was released finds nothing left to release.
+- **A PR with a real bump label that only touches paths `release:none` allows starts no run.** The next run releases it. Changes to `release.yml` or `.github/release/` do start a run.
+- **Waiting for Apple** usually takes minutes, but the first submissions of a developer team can take hours. The job waits up to 3 hours and logs the submission ID.
+- **A `release:none` change to `.github/workflows` can block a release that is running.** GitHub refuses to let a workflow create a tag or Release on a commit whose `.github/workflows` differ from `main`'s. So merge such a PR when no release is running: `gh run list --workflow release.yml --limit 5`.
+
+## Fixing things after a merge
 
 Versions only move forward: never delete, move or reuse a published tag.
 
-- **Wrong label merged**: the release has already happened. If the bump was too small, give the next PR the bump that covers both.
+- **Wrong label merged**: if the release has already happened and the bump was too small, give the next PR the bump that covers both.
 - **Wrong notes**: edit the Release with `gh release edit vX.Y.Z --notes-file <file>`.
-- **A run failed**: there is no tag and no Release. Re-run it while it is the newest run on `main`, and it computes the same version. Or fix the cause in a new PR: its release includes the failed PR's notes and bump. **Before the first tag this doesn't hold**, because only the pushed commit's PR counts, so a fix for a failed v1.0.0 needs `release:major` and the full notes itself.
-- **An older run failed or was cancelled and a newer one has finished**: leave it. GitHub keeps one pending run per concurrency group and cancels the others, and the newer run has already released those PRs. Re-running the old one could release older code under a newer version.
+- **A run failed**: there is no Release and its version isn't used up. If the cause was temporary, re-run the failed jobs with `gh run rerun <run> --failed`: it uses the same version, and the signed app if that part had succeeded. Otherwise fix the cause in a new PR, whose release includes the failed PR's notes and bump. **Before the first tag this doesn't hold**, because only the pushed commit's PR counts, so a fix for a failed v1.0.0 needs `release:major` and the full notes itself.
+- **Apple rejected the app**: the reasons are in Apple's log, at the end of the "Notarize and staple" step.
+- **Apple gave no verdict in time**: re-run the failed jobs. That submits the app again, and Apple is usually faster then.
+- **The release job says that `main` has other files in `.github/workflows`**: re-running doesn't help. The next release includes these PRs. To publish this version right away, create it with a personal token, which may do it if it has the `workflow` scope. In a checkout of the run's commit:
+
+  ```sh
+  gh run download <run> --name download --dir <directory>
+  REPO=jovobe/tailmix-menu-bar SHA=$(git rev-parse HEAD) TAG=vX.Y.Z NOTES=$(cat <notes file>) \
+    .github/release/publish-release.sh <directory>/Tailmix-Menu-Bar-X.Y.Z.zip
+  ```
+
+- **An older run failed and a newer one has released**: leave it. The newer release already includes its PRs, and the older run refuses to release after a newer version.
