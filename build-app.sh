@@ -1,14 +1,7 @@
 #!/bin/sh
 # Build and sign "Tailmix Menu Bar.app" from this Swift package. Run on macOS with
-# Xcode or the Command Line Tools installed. Inputs are environment variables, all
-# optional:
-#
-#   VERSION            the app's version as X.Y.Z; default: the placeholder 0.0.0
-#   ARCHS              architectures separated by spaces, such as "arm64 x86_64"
-#                      (several need Xcode); default: this Mac's
-#   CODESIGN_IDENTITY  signing identity, such as "Developer ID Application: …";
-#                      default: sign ad hoc, which needs no credentials
-#   OUTPUT_DIR         where to put the app; default: build
+# Xcode or the Command Line Tools installed. The optional inputs are environment
+# variables, see "Build and install" in README.md.
 set -eu
 
 cd "$(dirname "$0")"

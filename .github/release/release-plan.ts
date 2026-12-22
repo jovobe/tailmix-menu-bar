@@ -1,4 +1,7 @@
-const BUMPS = ["major", "minor", "patch", "none"] as const;
+/** The bumps that make a version, highest first. */
+const VERSION_BUMPS = ["major", "minor", "patch"] as const;
+type VersionBump = (typeof VERSION_BUMPS)[number];
+const BUMPS = [...VERSION_BUMPS, "none"] as const;
 type Bump = (typeof BUMPS)[number];
 
 const LABEL_PREFIX = "release:";
@@ -37,6 +40,8 @@ function readReleaseLabel(labels: string[]): LabelReading {
   return { ok: true, bump: bump as Bump };
 }
 
+// The paths `release:none` may cover. CLAUDE.md ("Releases") lists them too, and the path filter of
+// the release workflow (#8) has to match them: change all of them together.
 const NONE_DIRS = ["docs/", ".claude/", ".github/"];
 const NONE_FILES = ["skills-lock.json"];
 
@@ -73,7 +78,8 @@ export function checkPullRequest(pr: CheckInput): CheckResult {
 export interface MergedPullRequest {
   number: number;
   title: string;
-  body: string;
+  /** The PR description. GitHub returns null for an empty one. */
+  body: string | null;
   labels: string[];
   url: string;
   /** The commit on `main` that merged it. */
@@ -103,7 +109,8 @@ export type ReleasePlan =
       release: true;
       version: string;
       gitTag: string;
-      body: string;
+      /** The GitHub Release body: any warnings, then each PR's notes. */
+      notes: string;
       warnings: string[];
     }
   | {
@@ -119,31 +126,79 @@ function parseTag(tag: string): Version {
   return [Number(match[1]), Number(match[2]), Number(match[3])];
 }
 
-function bumpVersion([major, minor, patch]: Version, bump: Exclude<Bump, "none">): Version {
+function bumpVersion([major, minor, patch]: Version, bump: VersionBump): Version {
   if (bump === "major") return [major + 1, 0, 0];
   if (bump === "minor") return [major, minor + 1, 0];
   return [major, minor, patch + 1];
 }
 
+const LIST_ITEM = /^\s*(?:[-*+]|\d{1,9}[.)])\s/;
+
+interface Fence {
+  /** The index of the opening line. */
+  line: number;
+  marker: string;
+  indent: number;
+  inList: boolean;
+}
+
 /**
- * The `## Release notes` section of a PR body, without HTML comments and without a trailing
- * "🤖 Generated with" attribution line (agents end PR bodies with it, after the release notes),
- * or "" when it is missing or empty.
+ * Which lines belong to a fenced code block, by the rules GitHub renders Markdown with, and the
+ * fence that is still open after the last line.
+ */
+function findCode(lines: string[]): { isCode: boolean[]; unclosed: Fence | null } {
+  let fence: Fence | null = null;
+  const isCode = lines.map((line, i) => {
+    const indent = line.search(/\S/);
+    // A block inside a list item ends with that item, even when its fence is never closed.
+    if (fence?.inList && indent !== -1 && indent < fence.indent) fence = null;
+    if (fence) {
+      const closing = /^\s*(`{3,}|~{3,})\s*$/.exec(line)?.[1];
+      if (closing?.startsWith(fence.marker) && indent < fence.indent + 4) fence = null;
+      return true;
+    }
+    // The fence can follow list markers on the same line. A backtick after a backtick fence makes
+    // it inline code.
+    const opening = /^(\s*(?:(?:[-*+]|\d{1,9}[.)])\s+)*)(`{3,}(?!.*`)|~{3,})/.exec(line);
+    if (!opening) return false;
+    const prefix = opening[1]!;
+    const parent = lines.slice(0, i).findLast((l) => l.trim() !== "" && l.search(/\S/) < prefix.length);
+    const inList = prefix.trim() !== "" || (prefix !== "" && parent !== undefined && LIST_ITEM.test(parent));
+    // Indented this far outside a list, it is text in an indented code block.
+    if (!inList && prefix.length > 3) return false;
+    fence = { line: i, marker: opening[2]!, indent: prefix.length, inList };
+    return true;
+  });
+  return { isCode, unclosed: fence };
+}
+
+/**
+ * The `## Release notes` section of a PR body, up to the next `#` or `##` heading outside a fenced
+ * code block. Leaves out HTML comments and a trailing "🤖 Generated with" attribution line (agents
+ * end PR bodies with it, after the release notes). "" when the section is missing or empty.
+ *
+ * A fence that is never closed runs to the end of the body. It gets closed here, so that it can't
+ * swallow the notes of the PRs after it. One before the section doesn't hide the section.
  */
 function releaseNotes(body: string): string {
   const lines = body.replace(/<!--[\s\S]*?-->/g, "").split(/\r?\n/);
-  const start = lines.findIndex((l) => /^##\s+release notes\s*$/i.test(l.trim()));
+  const inBody = findCode(lines);
+  const isClosedCode = (i: number) => inBody.isCode[i] && !(inBody.unclosed && i >= inBody.unclosed.line);
+  const start = lines.findIndex((l, i) => !isClosedCode(i) && /^##\s+release notes\s*$/i.test(l.trim()));
   if (start === -1) return "";
   const rest = lines.slice(start + 1);
-  const end = rest.findIndex((l) => /^#{1,2}\s/.test(l));
+  const { isCode, unclosed } = findCode(rest);
+  const end = rest.findIndex((l, i) => !isCode[i] && /^#{1,2}\s/.test(l));
   const section = (end === -1 ? rest : rest.slice(0, end)).join("\n").trim().split("\n");
   if (section.at(-1)!.startsWith("🤖 Generated with")) section.pop();
-  return section.join("\n").trim();
+  const notes = section.join("\n").trim();
+  // In a list, the block already ends with the list.
+  return unclosed && !unclosed.inList && end === -1 ? `${notes}\n${unclosed.marker}` : notes;
 }
 
 /**
  * What a push to `main` releases: the next version from the latest tag and the highest bump among
- * the PRs merged since, and the GitHub Release body with each PR's notes in merge order.
+ * the PRs merged since, and the release notes with each PR's notes in merge order.
  * `release:none` PRs add neither a bump nor notes; a PR with a missing or invalid label counts as
  * a patch, with a warning. Nothing to release (only `release:none` PRs, or a direct push with no
  * PRs) and an already tagged commit give no release.
@@ -162,7 +217,7 @@ export function planRelease({ latestTag, commitTag = null, prs, sha }: ReleaseIn
     warnings.push(`No merged PR found for ${sha}: a direct push to main has no release label of its own.`);
   }
 
-  const released: { pr: MergedPullRequest; bump: Exclude<Bump, "none"> }[] = [];
+  const released: { pr: MergedPullRequest; bump: VersionBump }[] = [];
   for (const pr of prs) {
     const reading = readReleaseLabel(pr.labels);
     if (!reading.ok) {
@@ -175,11 +230,11 @@ export function planRelease({ latestTag, commitTag = null, prs, sha }: ReleaseIn
 
   if (released.length === 0) return { release: false, warnings };
 
-  const bump = (["major", "minor", "patch"] as const).find((b) => released.some((r) => r.bump === b))!;
+  const bump = VERSION_BUMPS.find((b) => released.some((r) => r.bump === b))!;
   const version = bumpVersion(previous ?? [0, 0, 0], bump).join(".");
   const sections = released.map(
-    ({ pr }) => `${releaseNotes(pr.body) || pr.title}\n\nPR [#${pr.number}](${pr.url}): ${pr.title}`,
+    ({ pr }) => `${releaseNotes(pr.body ?? "") || pr.title}\n\nPR [#${pr.number}](${pr.url}): ${pr.title}`,
   );
-  const body = [...warnings.map((w) => `> [!WARNING]\n> ${w}`), sections.join("\n\n---\n\n")].join("\n\n");
-  return { release: true, version, gitTag: `v${version}`, body, warnings };
+  const notes = [...warnings.map((w) => `> [!WARNING]\n> ${w}`), sections.join("\n\n---\n\n")].join("\n\n");
+  return { release: true, version, gitTag: `v${version}`, notes, warnings };
 }

@@ -27,7 +27,7 @@ const outputs: Record<string, string> = {
   release: String(plan.release),
   version: plan.release ? plan.version : "",
   git_tag: plan.release ? plan.gitTag : "",
-  notes: plan.release ? plan.body : "",
+  notes: plan.release ? plan.notes : "",
 };
 
 const lines = Object.entries(outputs).map(([key, value]) => {

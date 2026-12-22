@@ -14,7 +14,8 @@ public struct Snapshot: Equatable {
     }
 }
 
-/// A client for tailmixd's local control API (see controlapi/client.go).
+/// A client for tailmixd's local control API, see
+/// https://github.com/maisem/tailmix/blob/main/controlapi/client.go.
 public struct ControlClient: Sendable {
     public static let defaultSocketDirectory = "/var/run/tailmix"
     public static let socketName = "tailmixd.sock"
