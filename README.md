@@ -108,3 +108,4 @@ notice, because the app's models mirror tailmix's control API.
 The agent skills in `.claude/skills` are not part of the app. They come from
 [mattpocock/skills](https://github.com/mattpocock/skills) and are under the MIT
 license, see [.claude/skills/LICENSE](.claude/skills/LICENSE).
+x

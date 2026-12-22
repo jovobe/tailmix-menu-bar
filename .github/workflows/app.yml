@@ -44,3 +44,4 @@ jobs:
         run: .github/release/check-app.test.sh "build/Tailmix Menu Bar.app" "$VERSION"
       - name: Check that an app that isn't notarized is rejected
         run: .github/release/check-notarized.test.sh "build/Tailmix Menu Bar.app"
+# x
