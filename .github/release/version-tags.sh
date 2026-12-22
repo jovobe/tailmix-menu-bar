@@ -8,3 +8,4 @@ git ls-remote --tags origin 'refs/tags/v*' |
 		$2 ~ /^v[0-9]+\.[0-9]+\.[0-9]+$/ { commit[$2] = $1 }
 		END { for (tag in commit) print commit[tag] "\t" tag }' |
 	sort -V -k 2
+# x
