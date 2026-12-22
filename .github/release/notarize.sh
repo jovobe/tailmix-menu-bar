@@ -56,7 +56,11 @@ if [ "$status" != Accepted ] && [ "$status" != Invalid ] && [ "$status" != Rejec
 	fail "Apple gave no verdict in time, the last status is '$status'. Re-run the failed jobs later."
 fi
 echo "Apple's log:"
-retry notarytool log "$id" || echo "Apple's log can't be fetched."
+if retry notarytool log "$id" "$tmp/log.json"; then
+	cat "$tmp/log.json"
+else
+	echo "It can't be fetched."
+fi
 [ "$status" = Accepted ] || fail "Apple's verdict is '$status'. Its log above says why."
 
 # The ticket can take a moment to reach the servers that stapler asks.
