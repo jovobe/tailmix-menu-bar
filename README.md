@@ -31,13 +31,24 @@ cp -R "build/Tailmix Menu Bar.app" /Applications/
 open "/Applications/Tailmix Menu Bar.app"
 ```
 
-`UNIVERSAL=1 ./build-app.sh` builds for both Apple silicon and Intel Macs, which
-needs Xcode. `VERSION=1.2.3 ./build-app.sh` sets the app's version; without it
-the app gets the placeholder `0.0.0`.
+The script takes these environment variables, all optional:
 
-The app is signed ad hoc, so Gatekeeper accepts it only on the Mac that built
-it. To run it on another Mac, sign it with your own identity:
-`CODESIGN_IDENTITY="Developer ID Application: …"`.
+| Variable            | Meaning                                                                             | Default             |
+| ------------------- | ----------------------------------------------------------------------------------- | ------------------- |
+| `VERSION`           | the app's version, as `X.Y.Z`                                                       | `0.0.0`             |
+| `ARCHS`             | architectures to build for, separated by spaces; more than one needs Xcode          | this Mac's          |
+| `CODESIGN_IDENTITY` | signing identity; also turns on the hardened runtime and a secure timestamp         | none: signed ad hoc |
+| `OUTPUT_DIR`        | where to put the app; a relative path starts at the repository root                 | `build`             |
+
+For example, to build version 1.2.3 for both Apple silicon and Intel Macs:
+
+```sh
+VERSION=1.2.3 ARCHS="arm64 x86_64" ./build-app.sh
+```
+
+A build without a signing identity needs no credentials, but is only meant for
+the Mac that built it: on other Macs, Gatekeeper blocks it once it has been
+downloaded.
 
 Choose **Open at Login** in the menu to start it automatically.
 

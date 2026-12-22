@@ -1,0 +1,44 @@
+name: App
+
+# Runs the Swift tests and builds the universal app on every PR, so a change that breaks the
+# app is caught before merging.
+#
+# This runs on PRs from forks: keep it on `pull_request`, read-only and without secrets. The
+# build is signed ad hoc.
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: app-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash # with pipefail, unlike the default
+
+jobs:
+  build:
+    # Pinned, because macos-latest moves to a new Xcode by itself. Intel, because GitHub often
+    # has no free arm64 runner for macos-26 and then fails the job after 15 minutes. Both have
+    # the same Xcode, and either builds both architectures.
+    runs-on: macos-26-intel
+    timeout-minutes: 30
+    env:
+      # Not the build script's placeholder, so the checks notice if the input is ignored.
+      VERSION: 1.2.3
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: swift --version
+      - run: swift test
+      - run: ./build-app.sh
+        env:
+          ARCHS: arm64 x86_64
+      - name: Check the app
+        run: .github/release/check-app.sh "build/Tailmix Menu Bar.app" "$VERSION"
+      - name: Check that a wrong app is rejected
+        run: .github/release/check-app.test.sh "build/Tailmix Menu Bar.app" "$VERSION"
