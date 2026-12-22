@@ -30,7 +30,7 @@ jobs:
       # Not the build script's placeholder, so the checks notice if the input is ignored.
       VERSION: 1.2.3
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
       - run: swift --version

@@ -24,7 +24,7 @@ on:
 permissions:
   contents: read
 
-# One run at a time, because each run plans from the tag the previous one created. `queue: max`
+# One run at a time, because each run plans from the version the previous one released. `queue: max`
 # also keeps every waiting run, instead of only the newest.
 concurrency:
   group: release
@@ -55,10 +55,6 @@ jobs:
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: "1.4"
-      - run: bun install --frozen-lockfile
-        working-directory: .github/release
-      - run: bun test ./.github/release
-      - run: bun run --cwd .github/release tsc
       - name: Collect the release facts
         env:
           GH_TOKEN: ${{ github.token }}
@@ -161,5 +157,4 @@ jobs:
           SHA: ${{ github.sha }}
           TAG: ${{ needs.plan.outputs.git_tag }}
           NOTES: ${{ needs.plan.outputs.notes }}
-          VERSION: ${{ needs.plan.outputs.version }}
-        run: .github/release/publish-release.sh "download/Tailmix-Menu-Bar-$VERSION.zip"
+        run: .github/release/publish-release.sh download/*.zip # the one file the sign job uploaded

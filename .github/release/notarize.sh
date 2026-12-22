@@ -44,20 +44,21 @@ echo "Apple's submission ID is $id."
 
 # The exit code of `wait` isn't documented for a rejection, so only the status counts.
 status=
+verdict=
 deadline=$((SECONDS + max_wait))
 while [ "$SECONDS" -lt "$deadline" ]; do
 	notarytool wait "$id" --timeout "$((deadline - SECONDS))s" --no-progress || true
 	status=$(notarytool info "$id" --output-format json | jq -r .status) || status=
-	case $status in Accepted | Invalid | Rejected) break ;; esac
+	case $status in Accepted | Invalid | Rejected) verdict=$status && break ;; esac
 	sleep 30
 done
 
-if [ "$status" != Accepted ] && [ "$status" != Invalid ] && [ "$status" != Rejected ]; then
+if [ -z "$verdict" ]; then
 	fail "Apple gave no verdict in time, the last status is '$status'. Re-run the failed jobs later."
 fi
 echo "Apple's log:"
 retry notarytool log "$id" || echo "Apple's log can't be fetched."
-[ "$status" = Accepted ] || fail "Apple's verdict is '$status'. Its log above says why."
+[ "$verdict" = Accepted ] || fail "Apple's verdict is '$verdict'. Its log above says why."
 
 # The ticket can take a moment to reach the servers that stapler asks.
 retry xcrun stapler staple "$app" || fail "The ticket couldn't be stapled."

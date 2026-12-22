@@ -16,7 +16,7 @@ Single-context: one `GLOSSARY.md` and `docs/adr/` at the repo root. See `docs/ag
 
 ## Releases
 
-Every change goes through a PR; never push to `main` directly. Merging a PR releases it to users as the next version, computed from the PR's label.
+Every change goes through a PR; never push to `main` directly. Merging a PR releases it to users as the next version, computed from the PR's label, unless that is `release:none`.
 
 Each PR carries exactly one `release:*` label (checked by `.github/workflows/release-label.yml`):
 
