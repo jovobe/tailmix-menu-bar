@@ -41,7 +41,7 @@ function readReleaseLabel(labels: string[]): LabelReading {
 }
 
 // The paths `release:none` may cover. CLAUDE.md ("Releases") lists them too, and the path filter of
-// the release workflow (#8) has to match them: change all of them together.
+// .github/workflows/release.yml has to match them: change all of them together.
 const NONE_DIRS = ["docs/", ".claude/", ".github/"];
 const NONE_FILES = ["skills-lock.json"];
 

@@ -77,7 +77,7 @@ The names must match exactly, because the release workflow reads them.
 
 ## 5. Check the administrator prompt locally
 
-The app becomes a tailmix operator by running a shell command through AppleScript with administrator privileges. The hardened runtime, which notarization requires, might block that. Check it before the first release.
+The app becomes a tailmix operator by running a shell command through AppleScript with administrator privileges. The hardened runtime, which notarization requires, could block that. It didn't on 2026-12-22, without any entitlement (#7). Check again after changing how the app asks or is signed.
 
 - [ ] Build the app with the identity from step 1. That also turns on the hardened runtime. The README describes the build script's inputs.
 
@@ -107,7 +107,7 @@ The app becomes a tailmix operator by running a shell command through AppleScrip
 
 - [ ] Quit every other copy of the app, open the new build and choose "Allow … to Control tailmix…" from its menu.
 - [ ] Check that macOS asked for an administrator password and that the operator list now contains `uid:<your id>`. Add back any entry you still need, with `"add"` instead of `"remove"`.
-- [ ] Report the result on #7. If the prompt was blocked, include the error, and try again with the Apple Events entitlement. Save this as `~/entitlements.plist`, outside the repository:
+- [ ] If the prompt was blocked, try again with the Apple Events entitlement. Save this as `~/entitlements.plist`, outside the repository:
 
   ```xml
   <?xml version="1.0" encoding="UTF-8"?>
@@ -127,4 +127,4 @@ The app becomes a tailmix operator by running a shell command through AppleScrip
     --sign "Developer ID Application: <name> (<team ID>)" "build/Tailmix Menu Bar.app"
   ```
 
-  Say on #7 whether that fixed it.
+  If that fixes it, the build script has to sign with this entitlement.
