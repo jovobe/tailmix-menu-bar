@@ -1,0 +1,194 @@
+name: Rehearsal
+on:
+  pull_request:
+permissions:
+  contents: read
+concurrency:
+  group: rehearsal
+  cancel-in-progress: false
+  queue: max
+defaults:
+  run:
+    shell: bash
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      release: ${{ steps.plan.outputs.release }}
+      version: ${{ steps.plan.outputs.version }}
+      notes: ${{ steps.plan.outputs.notes }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.4"
+      - run: bun install --frozen-lockfile
+        working-directory: .github/release
+      - run: bun test ./.github/release
+      - run: bun run --cwd .github/release tsc
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.event.pull_request.base.sha }}
+        run: .github/release/collect-facts.sh | tee "$RUNNER_TEMP/facts.json"
+      - id: plan
+        run: bun .github/release/plan-release.ts < "$RUNNER_TEMP/facts.json"
+      - env:
+          NOTES: ${{ steps.plan.outputs.notes }}
+        run: gh --version; echo "$NOTES"
+  explore:
+    runs-on: macos-26-intel
+    steps:
+      - uses: actions/checkout@v7
+      - run: |
+          spctl --status || true
+          security find-certificate -a -c "Developer ID Certification Authority" /Library/Keychains/System.keychain /System/Library/Keychains/SystemRootCertificates.keychain | grep -E 'labl|keychain' || true
+          security list-keychains -d user
+          xcrun notarytool help wait || true
+          xcrun notarytool help submit || true
+      - name: Accepts a notarized app
+        run: |
+          ls -d /Applications/*.app
+          ok=0
+          for a in "/Applications/Google Chrome.app" /Applications/Firefox.app "/Applications/Microsoft Edge.app"; do
+            echo "::group::$a"
+            .github/release/check-notarized.sh "$a" && ok=$((ok+1)) || true
+            echo "::endgroup::"
+          done
+          echo "accepted $ok"; [ "$ok" -gt 0 ]
+  sign:
+    needs: plan
+    runs-on: macos-26-intel
+    env:
+      APP: build/Tailmix Menu Bar.app
+      VERSION: ${{ needs.plan.outputs.version }}
+      ZIP: Tailmix-Menu-Bar-${{ needs.plan.outputs.version }}.zip
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Make a self-signed certificate
+        run: |
+          cd "$RUNNER_TEMP"
+          cat > c.cnf <<X
+          [req]
+          distinguished_name=dn
+          x509_extensions=ext
+          prompt=no
+          [dn]
+          CN=Developer ID Application: Rehearsal (TESTTEAM01)
+          [ext]
+          basicConstraints=critical,CA:false
+          keyUsage=critical,digitalSignature
+          extendedKeyUsage=critical,codeSigning
+          X
+          /usr/bin/openssl req -x509 -newkey rsa:2048 -nodes -days 2 -keyout k.pem -out c.pem -config c.cnf
+          /usr/bin/openssl pkcs12 -export -inkey k.pem -in c.pem -out c.p12 -passout 'pass:dummy pass$word"1'
+          sudo security add-trusted-cert -d -r trustRoot -p codeSign -k /Library/Keychains/System.keychain c.pem
+          base64 -i c.p12 -o c.b64
+          rm k.pem
+      - name: Wrong password and broken base64 fail
+        env:
+          DEVELOPER_ID_CERTIFICATE_PASSWORD: wrong
+        run: |
+          DEVELOPER_ID_CERTIFICATE_P12=$(cat "$RUNNER_TEMP/c.b64")
+          export DEVELOPER_ID_CERTIFICATE_P12
+          if .github/release/import-certificate.sh "$RUNNER_TEMP/wrong.keychain-db"; then exit 1; fi
+          security delete-keychain "$RUNNER_TEMP/wrong.keychain-db"
+          if DEVELOPER_ID_CERTIFICATE_P12='%%%' .github/release/import-certificate.sh "$RUNNER_TEMP/wrong2.keychain-db"; then exit 1; fi
+          ls "$RUNNER_TEMP"
+      - name: Import the certificate
+        id: certificate
+        env:
+          DEVELOPER_ID_CERTIFICATE_PASSWORD: dummy pass$word"1
+        run: |
+          DEVELOPER_ID_CERTIFICATE_P12=$(cat "$RUNNER_TEMP/c.b64")
+          export DEVELOPER_ID_CERTIFICATE_P12
+          identity=$(.github/release/import-certificate.sh "$RUNNER_TEMP/release.keychain-db")
+          echo "identity=$identity" >> "$GITHUB_OUTPUT"
+          security list-keychains -d user
+      - name: Build and sign
+        env:
+          ARCHS: arm64 x86_64
+          CODESIGN_IDENTITY: ${{ steps.certificate.outputs.identity }}
+        run: ./build-app.sh
+      - name: Remove the certificate
+        if: always()
+        run: |
+          if [ -e "$RUNNER_TEMP/release.keychain-db" ]; then
+            security delete-keychain "$RUNNER_TEMP/release.keychain-db"
+          fi
+      - run: |
+          security list-keychains -d user
+          [ ! -e "$RUNNER_TEMP/release.keychain-db" ]
+          if security find-identity -p codesigning | grep Rehearsal; then exit 1; fi
+      - name: Notarize fails with a dummy key
+        run: |
+          APP_STORE_CONNECT_API_KEY_P8=$(/usr/bin/openssl ecparam -genkey -name prime256v1 -noout | /usr/bin/openssl pkcs8 -topk8 -nocrypt)
+          export APP_STORE_CONNECT_API_KEY_P8
+          echo "${APP_STORE_CONNECT_API_KEY_P8:60:20}" > "$RUNNER_TEMP/keypart"
+          code=0
+          APP_STORE_CONNECT_KEY_ID=DUMMYKEY01 APP_STORE_CONNECT_ISSUER_ID=11111111-2222-3333-4444-555555555555 \
+            .github/release/notarize.sh "$APP" 2>&1 | tee "$RUNNER_TEMP/out" || code=$?
+          [ "$code" = 1 ]
+          if grep -F -e DUMMYKEY01 -e 11111111-2222 -e "$(cat "$RUNNER_TEMP/keypart")" "$RUNNER_TEMP/out"; then echo LEAK; exit 1; fi
+          # the same options for wait, info and log are parsed
+          for c in "wait x --timeout 100s --no-progress" "info x --output-format json" "log x"; do
+            echo "== $c"; xcrun notarytool $c --key "$RUNNER_TEMP/none.p8" --key-id A --issuer 11111111-2222-3333-4444-555555555555 || echo "exit $?"
+          done
+      - name: Zip the app
+        run: ditto -c -k --keepParent "$APP" "$ZIP"
+      - name: Check the download
+        run: |
+          zipinfo "$ZIP"
+          ditto -x -k "$ZIP" "$RUNNER_TEMP/download"
+          app="$RUNNER_TEMP/download/$(basename "$APP")"
+          .github/release/check-app.sh "$app" "$VERSION"
+          out=$(.github/release/check-notarized.sh "$app" 2>&1) && exit 1
+          echo "$out"
+          # only the notarization is missing
+          [ "$(grep '^error: ' <<< "$out" | sort)" = "$(sort <<< "error: no valid ticket is stapled to the app
+          error: Gatekeeper rejects the app
+          error: Gatekeeper doesn't see a notarized app")" ] || echo "::warning::different errors"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: download
+          path: ${{ env.ZIP }}
+          if-no-files-found: error
+          overwrite: true
+          compression-level: 0
+      - name: Fail the first attempt after the upload
+        if: github.run_attempt == 1
+        run: exit 1
+  release:
+    needs: [plan, sign]
+    runs-on: macos-26-intel
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: download
+          path: download
+      - env:
+          VERSION: ${{ needs.plan.outputs.version }}
+        run: |
+          zip="download/Tailmix-Menu-Bar-$VERSION.zip"
+          mkdir a b
+          ditto -x -k "$zip" a; unzip -q "$zip" -d b
+          for d in a b; do
+            .github/release/check-app.sh "$d/Tailmix Menu Bar.app" "$VERSION"
+            codesign -dvv "$d/Tailmix Menu Bar.app"
+          done
+          find a -ls
+          git fetch -q origin main; git diff --stat HEAD FETCH_HEAD -- .github/workflows
+      - name: Fail the second attempt, after the artifact arrived
+        if: github.run_attempt == 2
+        run: exit 1

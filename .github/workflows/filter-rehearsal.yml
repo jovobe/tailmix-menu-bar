@@ -1,0 +1,18 @@
+name: Filter rehearsal
+on:
+  push:
+    branches: [ticket-8-rehearsal]
+    paths:
+      - "**"
+      - "!docs/**"
+      - "!.claude/**"
+      - "!.github/**"
+      - "!*.md"
+      - "!skills-lock.json"
+      - ".github/workflows/release.yml"
+      - ".github/release/**"
+jobs:
+  x:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo started
