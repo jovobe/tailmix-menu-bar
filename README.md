@@ -14,20 +14,24 @@ and reads the state every few seconds and each time the menu opens.
 ## Requirements
 
 - macOS 13 or newer
-- tailmix installed and running (see the main README)
+- tailmix installed and running (see the
+  [tailmix README](https://github.com/maisem/tailmix#install))
 - Swift 5.9 or newer, from Xcode or the Command Line Tools, to build it
 
 ## Build and install
 
 ```sh
-make macos-app                         # from the repository root
-cp -R "macos/TailmixMenu/build/tailmix Menu.app" /Applications/
+./build-app.sh                         # from the repository root
+cp -R "build/tailmix Menu.app" /Applications/
 open "/Applications/tailmix Menu.app"
 ```
 
-`UNIVERSAL=1 make macos-app` builds for both Apple silicon and Intel Macs, which
-needs Xcode. The app is signed ad hoc, so Gatekeeper accepts it only on the
-Mac that built it. To run it on another Mac, sign it with your own identity:
+`UNIVERSAL=1 ./build-app.sh` builds for both Apple silicon and Intel Macs, which
+needs Xcode. `VERSION=1.2.3 ./build-app.sh` sets the app's version; without it
+the app gets the placeholder `0.0.0`.
+
+The app is signed ad hoc, so Gatekeeper accepts it only on the Mac that built
+it. To run it on another Mac, sign it with your own identity:
 `CODESIGN_IDENTITY="Developer ID Application: …"`.
 
 Choose **Open at Login** in the menu to start it automatically.
@@ -37,7 +41,7 @@ Choose **Open at Login** in the menu to start it automatically.
 Anyone can read tailmix's state. Changes need root or an *operator*. tailmixd
 keeps a list of operators (user names, `uid:N`, `gid:N` or `group:NAME`) that
 only root may change; see the control API section of
-[docs/profile-management.md](../../docs/profile-management.md).
+[docs/profile-management.md](https://github.com/maisem/tailmix/blob/main/docs/profile-management.md#daemon-control-api).
 
 The first time you use the app, choose **Allow <you> to Control tailmix…** and
 enter an administrator password. This adds `uid:<your uid>` to the list by
@@ -58,7 +62,7 @@ The package has two targets:
 
 - `TailmixKit` contains the control API client, its JSON models and the menu
   model. It does not depend on AppKit, so its tests also run on Linux:
-  `make macos-app-test`.
+  `swift test`. On macOS the tests need Xcode.
 - `TailmixMenu` contains the AppKit status item and menu.
 
 To use another daemon socket directory, run

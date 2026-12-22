@@ -5,13 +5,14 @@
 #   ./build-app.sh                 # build for this Mac's architecture
 #   UNIVERSAL=1 ./build-app.sh     # arm64 + x86_64 (requires Xcode)
 #   OUTPUT_DIR=/Applications ./build-app.sh
+#   VERSION=1.2.3 ./build-app.sh   # defaults to the placeholder 0.0.0
 set -eu
 
 cd "$(dirname "$0")"
 output_dir=${OUTPUT_DIR:-build}
 app="$output_dir/tailmix Menu.app"
 # CFBundleShortVersionString allows only numbers, so drop any prerelease suffix.
-version=${VERSION:-$(sed -n '1p' ../../version/VERSION.txt 2>/dev/null || echo 0.0.0)}
+version=${VERSION:-0.0.0}
 version=${version%%-*}
 
 if [ "${UNIVERSAL:-0}" = 1 ]; then
