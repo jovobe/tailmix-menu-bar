@@ -1,0 +1,6 @@
+.build/
+build/
+.swiftpm/
+# Signing keys, which docs/agents/signing-setup.md exports. They must never be committed.
+*.p12
+*.p8

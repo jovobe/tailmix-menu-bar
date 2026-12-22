@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>CFBundleDevelopmentRegion</key>
+  <string>en</string>
+  <key>CFBundleExecutable</key>
+  <string>TailmixMenu</string>
+  <key>CFBundleIdentifier</key>
+  <string>io.github.jovobe.tailmix-menu-bar</string>
+  <key>CFBundleInfoDictionaryVersion</key>
+  <string>6.0</string>
+  <key>CFBundleName</key>
+  <string>Tailmix Menu Bar</string>
+  <key>CFBundleDisplayName</key>
+  <string>Tailmix Menu Bar</string>
+  <key>CFBundlePackageType</key>
+  <string>APPL</string>
+  <key>CFBundleShortVersionString</key>
+  <string>@VERSION@</string>
+  <key>CFBundleVersion</key>
+  <string>@VERSION@</string>
+  <key>LSMinimumSystemVersion</key>
+  <string>13.0</string>
+  <key>LSUIElement</key>
+  <true/>
+  <key>NSAppleEventsUsageDescription</key>
+  <string>Tailmix Menu Bar asks for an administrator password once to let you control tailmix.</string>
+  <key>NSHumanReadableCopyright</key>
+  <string>Copyright © 2026 Johan M. von Behren. Portions copyright © 2026 Maisem Ali. BSD-3-Clause.</string>
+</dict>
+</plist>
