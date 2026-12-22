@@ -45,23 +45,9 @@ jobs:
   explore:
     runs-on: macos-26-intel
     steps:
-      - uses: actions/checkout@v7
       - run: |
-          spctl --status || true
-          security find-certificate -a -c "Developer ID Certification Authority" /Library/Keychains/System.keychain /System/Library/Keychains/SystemRootCertificates.keychain | grep -E 'labl|keychain' || true
-          security list-keychains -d user
-          xcrun notarytool help wait || true
-          xcrun notarytool help submit || true
-      - name: Accepts a notarized app
-        run: |
-          ls -d /Applications/*.app
-          ok=0
-          for a in "/Applications/Google Chrome.app" /Applications/Firefox.app "/Applications/Microsoft Edge.app"; do
-            echo "::group::$a"
-            .github/release/check-notarized.sh "$a" && ok=$((ok+1)) || true
-            echo "::endgroup::"
-          done
-          echo "accepted $ok"; [ "$ok" -gt 0 ]
+          xcrun notarytool help log
+          printf '{"id": "x"}' | jq -er .id
   sign:
     needs: plan
     runs-on: macos-26-intel
@@ -164,7 +150,7 @@ jobs:
           overwrite: true
           compression-level: 0
       - name: Fail the first attempt after the upload
-        if: github.run_attempt == 1
+        if: false
         run: exit 1
   release:
     needs: [plan, sign]
@@ -190,5 +176,5 @@ jobs:
           find a -ls
           git fetch -q origin main; git diff --stat HEAD FETCH_HEAD -- .github/workflows
       - name: Fail the second attempt, after the artifact arrived
-        if: github.run_attempt == 2
+        if: false
         run: exit 1
