@@ -198,7 +198,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         login.target = self
         login.state = SMAppService.mainApp.status == .enabled ? .on : .off
         menu.addItem(login)
-        let quit = NSMenuItem(title: "Quit tailmix Menu", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        let quit = NSMenuItem(title: "Quit Tailmix Menu Bar", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         menu.addItem(quit)
     }
 
@@ -400,7 +400,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         NSApp.activate(ignoringOtherApps: true)
         let alert = NSAlert()
         alert.messageText = "Could not \(description)"
-        alert.informativeText = "tailmix only accepts changes from root and its operators. Make \(NSUserName()) an operator to connect profiles and choose exit nodes from this menu. You will be asked for an administrator password once."
+        alert.informativeText = "tailmix only accepts changes from root and its operators. Make \(NSUserName()) an operator to connect profiles and choose exit nodes from Tailmix Menu Bar. You will be asked for an administrator password once."
         alert.addButton(withTitle: "Allow \(NSUserName())")
         alert.addButton(withTitle: "Cancel")
         if alert.runModal() == .alertFirstButtonReturn {

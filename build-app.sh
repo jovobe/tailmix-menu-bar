@@ -1,5 +1,5 @@
 #!/bin/sh
-# Build "tailmix Menu.app" from this Swift package. Run on macOS with Xcode or
+# Build "Tailmix Menu Bar.app" from this Swift package. Run on macOS with Xcode or
 # the Command Line Tools installed.
 #
 #   ./build-app.sh                 # build for this Mac's architecture
@@ -10,7 +10,7 @@ set -eu
 
 cd "$(dirname "$0")"
 output_dir=${OUTPUT_DIR:-build}
-app="$output_dir/tailmix Menu.app"
+app="$output_dir/Tailmix Menu Bar.app"
 # CFBundleShortVersionString allows only numbers, so drop any prerelease suffix.
 version=${VERSION:-0.0.0}
 version=${version%%-*}

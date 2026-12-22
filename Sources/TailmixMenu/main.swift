@@ -10,5 +10,5 @@ MainActor.assumeIsolated {
     app.run()
 }
 #else
-print("TailmixMenu is a macOS menu bar app.")
+print("Tailmix Menu Bar is a macOS menu bar app.")
 #endif
