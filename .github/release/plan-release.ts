@@ -1,25 +1,18 @@
 // CLI for the release side of the release plan, meant to run on a push to main.
-// Reads `{ "latestTag": "v1.2.3" | null, "commitTag": "v1.2.3" | null, "sha": "<full sha>",
-// "prs": [{ number, title, body, labels, url, mergeCommitSha }, …] }` as JSON on stdin, the PRs
-// merged after the latest tag in merge order. Prints each warning as a GitHub `::warning::` and
+// Reads a ReleaseInput (see release-plan.ts) as JSON on stdin, as collect-facts.sh prints it. Prints each warning as a GitHub `::warning::` and
 // writes these step outputs to $GITHUB_OUTPUT (or prints them when it is unset):
 //   release   "true" or "false"
 //   version   X.Y.Z (empty without a release)
 //   git_tag   vX.Y.Z (empty without a release)
 //   notes     the GitHub Release body (empty without a release)
 //
-//   echo '{"latestTag":"v1.0.0","sha":"abc","prs":[]}' | bun .github/release/plan-release.ts
+//   echo '{"latestRelease":"v1.0.0","sha":"abc","prs":[]}' | bun .github/release/plan-release.ts
 import { appendFileSync } from "node:fs";
 import { annotation } from "./annotation";
-import { planRelease } from "./release-plan";
+import { planRelease, type ReleaseInput } from "./release-plan";
 
-const facts = JSON.parse(await Bun.stdin.text());
-const plan = planRelease({
-  latestTag: facts.latestTag ?? null,
-  commitTag: facts.commitTag ?? null,
-  prs: facts.prs ?? [],
-  sha: facts.sha,
-});
+const facts: ReleaseInput = JSON.parse(await Bun.stdin.text());
+const plan = planRelease(facts);
 
 for (const warning of plan.warnings) console.log(annotation("warning", "Release", warning));
 

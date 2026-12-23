@@ -16,7 +16,7 @@ Single-context: one `GLOSSARY.md` and `docs/adr/` at the repo root. See `docs/ag
 
 ## Releases
 
-Every change goes through a PR; never push to `main` directly. Merging a PR is meant to release it as the next version, computed from the PR's label. **The release workflow doesn't exist yet** (#8): labels are checked, but merging releases nothing.
+Every change goes through a PR; never push to `main` directly. Merging a PR releases it to users as the next version, computed from the PR's label, unless that is `release:none`.
 
 Each PR carries exactly one `release:*` label (checked by `.github/workflows/release-label.yml`):
 
@@ -27,4 +27,4 @@ Each PR carries exactly one `release:*` label (checked by `.github/workflows/rel
 
 Each PR body has a `## Release notes` section written for users of the app: what changed, and anything they have to do.
 
-Before changing the release scripts or workflows, or to fix a wrong label or failed release after a merge, read `docs/agents/releasing.md`. For Apple certificates, notarization keys and signing secrets, read `docs/agents/signing-setup.md`.
+Before changing the release scripts or anything in `.github/workflows`, merging several PRs at once, or fixing a wrong label or failed release after a merge, read `docs/agents/releasing.md`. For Apple certificates, notarization keys and signing secrets, read `docs/agents/signing-setup.md`.

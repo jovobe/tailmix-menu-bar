@@ -1,0 +1,160 @@
+name: Release
+
+# On a push to main: plan the version, test, build, sign, notarize and staple the app, and only
+# then create the vX.Y.Z tag and the GitHub Release together with the zip.
+# See docs/agents/releasing.md.
+#
+# A push that only touches files release:none allows starts no run. Later patterns win, so a
+# change to this workflow or its scripts still runs, and a broken plan shows before the next
+# real release. Keep this list in step with NONE_DIRS and NONE_FILES in
+# .github/release/release-plan.ts.
+on:
+  push:
+    branches: [main]
+    paths:
+      - "**"
+      - "!docs/**"
+      - "!.claude/**"
+      - "!.github/**"
+      - "!*.md"
+      - "!skills-lock.json"
+      - ".github/workflows/release.yml"
+      - ".github/release/**"
+
+permissions:
+  contents: read
+
+# One run at a time, because each run plans from the version the previous one released. `queue: max`
+# also keeps every waiting run, instead of only the newest.
+concurrency:
+  group: release
+  cancel-in-progress: false
+  queue: max
+
+defaults:
+  run:
+    shell: bash # with pipefail, unlike the default
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      release: ${{ steps.plan.outputs.release }}
+      version: ${{ steps.plan.outputs.version }}
+      git_tag: ${{ steps.plan.outputs.git_tag }}
+      notes: ${{ steps.plan.outputs.notes }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # the PRs since the last release come from the history
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.4"
+      - name: Collect the release facts
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+        run: .github/release/collect-facts.sh | tee "$RUNNER_TEMP/facts.json"
+      - name: Plan the release
+        id: plan
+        run: bun .github/release/plan-release.ts < "$RUNNER_TEMP/facts.json"
+
+  test:
+    needs: plan
+    if: needs.plan.outputs.release == 'true'
+    runs-on: macos-26-intel # see app.yml
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: swift test
+
+  # The only job that can read the signing secrets. Each step gets just the ones it needs, and
+  # no third-party action runs here.
+  sign:
+    needs: [plan, test]
+    runs-on: macos-26-intel # see app.yml
+    timeout-minutes: 240 # notarize.sh waits up to 3 hours for Apple
+    environment: release
+    env:
+      APP: build/Tailmix Menu Bar.app
+      VERSION: ${{ needs.plan.outputs.version }}
+      ZIP: Tailmix-Menu-Bar-${{ needs.plan.outputs.version }}.zip
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Import the certificate
+        id: certificate
+        env:
+          DEVELOPER_ID_CERTIFICATE_P12: ${{ secrets.DEVELOPER_ID_CERTIFICATE_P12 }}
+          DEVELOPER_ID_CERTIFICATE_PASSWORD: ${{ secrets.DEVELOPER_ID_CERTIFICATE_PASSWORD }}
+        run: |
+          identity=$(.github/release/import-certificate.sh "$RUNNER_TEMP/release.keychain-db")
+          echo "identity=$identity" >> "$GITHUB_OUTPUT"
+      - name: Build and sign
+        env:
+          ARCHS: arm64 x86_64
+          CODESIGN_IDENTITY: ${{ steps.certificate.outputs.identity }}
+        run: ./build-app.sh
+      - name: Remove the certificate
+        if: always()
+        run: |
+          if [ -e "$RUNNER_TEMP/release.keychain-db" ]; then
+            security delete-keychain "$RUNNER_TEMP/release.keychain-db"
+          fi
+      - name: Notarize and staple
+        env:
+          APP_STORE_CONNECT_API_KEY_P8: ${{ secrets.APP_STORE_CONNECT_API_KEY_P8 }}
+          APP_STORE_CONNECT_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
+          APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+        run: .github/release/notarize.sh "$APP"
+      - name: Zip the app
+        run: ditto -c -k --keepParent "$APP" "$ZIP"
+      # Checks what users get, not what went into the zip.
+      - name: Check the download
+        run: |
+          ditto -x -k "$ZIP" "$RUNNER_TEMP/download"
+          app="$RUNNER_TEMP/download/$(basename "$APP")"
+          .github/release/check-app.sh "$app" "$VERSION"
+          .github/release/check-notarized.sh "$app"
+      # The app travels inside its zip, which keeps the signature, symlinks and permissions.
+      - uses: actions/upload-artifact@v7
+        with:
+          name: download
+          path: ${{ env.ZIP }}
+          if-no-files-found: error
+          overwrite: true # when the job is re-run
+          compression-level: 0
+
+  # Last, so a failure before it leaves no version behind. Created here and not by pushing a
+  # tag, because a tag pushed with the workflow's token starts no other workflow.
+  release:
+    needs: [plan, sign]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write # create the tag and the GitHub Release
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: download
+          path: download
+      - name: Create the tag and the GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+          TAG: ${{ needs.plan.outputs.git_tag }}
+          NOTES: ${{ needs.plan.outputs.notes }}
+        run: .github/release/publish-release.sh download/*.zip # the one file the sign job uploaded

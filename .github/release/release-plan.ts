@@ -41,7 +41,7 @@ function readReleaseLabel(labels: string[]): LabelReading {
 }
 
 // The paths `release:none` may cover. CLAUDE.md ("Releases") lists them too, and the path filter of
-// the release workflow (#8) has to match them: change all of them together.
+// .github/workflows/release.yml has to match them: change all of them together.
 const NONE_DIRS = ["docs/", ".claude/", ".github/"];
 const NONE_FILES = ["skills-lock.json"];
 
@@ -87,17 +87,24 @@ export interface MergedPullRequest {
 }
 
 export interface ReleaseInput {
-  /** The highest `vX.Y.Z` git tag, or null before the first release. */
-  latestTag: string | null;
+  /** The highest `vX.Y.Z` git tag with a published GitHub Release, or null before the first one. */
+  latestRelease: string | null;
   /**
-   * A `vX.Y.Z` tag already on the pushed commit, when a run is repeated (a re-run or a manual
-   * dispatch on `main`) after its release was made. Absent or null otherwise.
+   * The highest `vX.Y.Z` tag, if it has no published Release because publishing it was interrupted
+   * (a draft doesn't count). Absent or null otherwise.
    */
+  unpublishedTag?: string | null;
+  /** The `vX.Y.Z` tag already on the pushed commit, when its run is repeated. Absent or null otherwise. */
   commitTag?: string | null;
   /**
-   * Every PR merged into `main` after the latest tag, up to and including the pushed commit, in
-   * merge order. Usually just the PR the push merged; more when a queued run for an earlier merge
-   * was cancelled. Empty for a direct push with nothing unreleased before it.
+   * The highest `vX.Y.Z` tag, if it is on a newer commit than the pushed one: waiting runs don't
+   * always start in order. Absent or null otherwise.
+   */
+  newerTag?: string | null;
+  /**
+   * Every PR merged into `main` after the latest Release, up to and including the pushed commit, in
+   * merge order. Usually just the PR the push merged; more when the run for an earlier merge failed
+   * or hasn't started yet. Empty for a direct push with nothing unreleased before it.
    */
   prs: MergedPullRequest[];
   /** The pushed commit, in full. */
@@ -124,6 +131,11 @@ function parseTag(tag: string): Version {
   const match = /^v(\d+)\.(\d+)\.(\d+)$/.exec(tag);
   if (!match) throw new Error(`Tag ${tag} is not vMAJOR.MINOR.PATCH.`);
   return [Number(match[1]), Number(match[2]), Number(match[3])];
+}
+
+function isHigher(a: Version, b: Version): boolean {
+  const i = a.findIndex((part, i) => part !== b[i]);
+  return i !== -1 && a[i]! > b[i]!;
 }
 
 function bumpVersion([major, minor, patch]: Version, bump: VersionBump): Version {
@@ -197,20 +209,37 @@ function releaseNotes(body: string): string {
 }
 
 /**
- * What a push to `main` releases: the next version from the latest tag and the highest bump among
+ * What a push to `main` releases: the next version from the latest Release and the highest bump among
  * the PRs merged since, and the release notes with each PR's notes in merge order.
  * `release:none` PRs add neither a bump nor notes; a PR with a missing or invalid label counts as
  * a patch, with a warning. Nothing to release (only `release:none` PRs, or a direct push with no
- * PRs) and an already tagged commit give no release.
+ * PRs), an already released commit and a commit older than the highest tag give no release.
+ *
+ * A tag without a Release is an unfinished release. On the pushed commit, it is planned again under
+ * the same version. On an older commit, its PRs are part of this release, under a higher version.
  */
-export function planRelease({ latestTag, commitTag = null, prs, sha }: ReleaseInput): ReleasePlan {
-  if (commitTag !== null) {
+export function planRelease({
+  latestRelease,
+  unpublishedTag = null,
+  commitTag = null,
+  newerTag = null,
+  prs,
+  sha,
+}: ReleaseInput): ReleasePlan {
+  if (newerTag !== null) {
+    return {
+      release: false,
+      warnings: [`${sha} is older than ${newerTag}, which includes it: nothing to release.`],
+    };
+  }
+  if (commitTag !== null && commitTag !== unpublishedTag) {
     return {
       release: false,
       warnings: [`${sha} is already released as ${commitTag}: nothing to release.`],
     };
   }
-  const previous = latestTag === null ? null : parseTag(latestTag);
+  const previous = latestRelease === null ? null : parseTag(latestRelease);
+  const unpublished = unpublishedTag === null ? null : parseTag(unpublishedTag);
 
   const warnings: string[] = [];
   if (!prs.some((p) => p.mergeCommitSha === sha)) {
@@ -231,7 +260,10 @@ export function planRelease({ latestTag, commitTag = null, prs, sha }: ReleaseIn
   if (released.length === 0) return { release: false, warnings };
 
   const bump = VERSION_BUMPS.find((b) => released.some((r) => r.bump === b))!;
-  const version = bumpVersion(previous ?? [0, 0, 0], bump).join(".");
+  let next = bumpVersion(previous ?? [0, 0, 0], bump);
+  if (unpublished && commitTag !== null) next = unpublished;
+  else if (unpublished && !isHigher(next, unpublished)) next = bumpVersion(unpublished, "patch");
+  const version = next.join(".");
   const sections = released.map(
     ({ pr }) => `${releaseNotes(pr.body ?? "") || pr.title}\n\nPR [#${pr.number}](${pr.url}): ${pr.title}`,
   );

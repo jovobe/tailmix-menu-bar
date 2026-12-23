@@ -21,9 +21,27 @@ and reads the state every few seconds and each time the menu opens.
 - macOS 13 or newer
 - tailmix v0.1.23 or newer, installed and running (see the
   [tailmix README](https://github.com/maisem/tailmix#install))
-- Swift 5.9 or newer, from Xcode or the Command Line Tools, to build it
 
-## Build and install
+## Install
+
+1. Download `Tailmix-Menu-Bar-<version>.zip` from the
+   [latest release](https://github.com/jovobe/tailmix-menu-bar/releases/latest).
+   The same download works on Apple silicon and Intel Macs.
+2. Unpack it and move **Tailmix Menu Bar** to your Applications folder.
+3. Open it. It has no window or Dock icon, only an icon in the menu bar. To
+   control tailmix, it needs your [permission](#permissions) once.
+
+The app is signed and notarized by Apple, so macOS only asks whether you want to
+open an app from the internet. Choose **Open at Login** in its menu to start it
+automatically.
+
+To update, quit the app and replace it with the one from the new release. There
+are no automatic updates. The release notes say what changed and whether you have
+to do anything.
+
+## Build it yourself
+
+You need Swift 5.9 or newer, from Xcode or the Command Line Tools.
 
 ```sh
 ./build-app.sh                         # from the repository root
@@ -49,8 +67,6 @@ VERSION=1.2.3 ARCHS="arm64 x86_64" ./build-app.sh
 A build without a signing identity needs no credentials, but is only meant for
 the Mac that built it: on other Macs, Gatekeeper blocks it once it has been
 downloaded.
-
-Choose **Open at Login** in the menu to start it automatically.
 
 ## Permissions
 
