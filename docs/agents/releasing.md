@@ -14,7 +14,7 @@ Only in `vX.Y.Z` git tags. No file holds a version and CI never commits to `main
 - **`check-pr.ts`** and **`plan-release.ts`** next to it: thin CLIs that read facts as JSON on stdin. Each has an example command at the top.
 - **`.github/workflows/release.yml`**: releases on a push to `main`. See [The release workflow](#the-release-workflow).
 - **The shell scripts in `.github/release/`**: the steps of the release workflow, and `version-tags.sh`, which two of them use. Each has its inputs and an example at the top.
-- **`.github/workflows/release-label.yml`**: tests and type-checks the scripts, then checks the PR. It also runs when labels change, so fixing a label turns it green without a push. The check blocks a merge only if branch protection on `main` requires it.
+- **`.github/workflows/release-label.yml`**: tests and type-checks the scripts, then checks the PR. It also runs when labels change, so fixing a label turns it green without a push. The ruleset on `main` requires it, see [Repository settings](#repository-settings).
 - **`.github/workflows/app.yml`**: runs the Swift tests on every PR and builds the universal app on macOS with `build-app.sh`, signed ad hoc and without secrets.
 - **`check-app.sh`** checks a built app's name, bundle ID, version, architectures, license text and signature. **`check-notarized.sh`** checks who signed it, the stapled ticket and Gatekeeper's assessment. Their `.test.sh` files prove on every PR that they reject a wrong app. All of them need macOS.
 
@@ -43,11 +43,13 @@ The notes are each PR's `## Release notes` section in merge order, followed by a
 
 ### A tag without a Release
 
-The tag and the Release are created together, so this only happens if GitHub fails in between, or if someone deletes a Release. Then the release is unfinished:
+The tag and the Release are created together, so this only happens if GitHub fails in between. Then the release is unfinished:
 
 - **A re-run for the tagged commit finishes it**, with "Re-run failed jobs" as well as "Re-run all jobs": the same version, the same PRs, and notes from their current descriptions. A leftover draft is replaced.
 - **A run for a newer commit takes it over**: its release includes the unfinished one's PRs. It skips the unfinished version, because tags are never reused, so the version can be a patch higher than the labels alone give. The older run then has nothing left to release.
 - **A run for an older commit releases nothing.**
+
+Don't delete a published Release: releases are immutable, so GitHub never lets its version be published again, and a re-run for its commit fails. If it happened anyway, the next release replaces it under a higher version.
 
 If GitHub can't say which Releases exist, the plan fails instead of assuming that there are none.
 
@@ -66,6 +68,15 @@ What isn't obvious from the workflow file:
 - **A PR with a real bump label that only touches paths `release:none` allows starts no run.** The next run releases it. Changes to `release.yml` or `.github/release/` do start a run.
 - **Waiting for Apple** usually takes minutes, but the first submissions of a developer team can take hours. The job waits up to 3 hours and logs the submission ID.
 - **A `release:none` change to `.github/workflows` can block a release that is running.** GitHub refuses to let a workflow create a tag or Release on a commit whose `.github/workflows` differ from `main`'s. So merge such a PR when no release is running: `gh run list --workflow release.yml --limit 5`.
+
+## Repository settings
+
+These live on GitHub, not in the repository. Nobody can bypass the rulesets, admins included.
+
+- **Ruleset "Protect main"**: changes need a PR with a green `build` (`app.yml`) and `check` (`release-label.yml`). No force pushes, no deletion. When you rename one of these jobs, change the ruleset too, or no PR can be merged. No approval is required, because GitHub doesn't let the only maintainer approve their own PRs. Require one before adding a collaborator.
+- **Ruleset "Protect version tags"**: `v*` tags can be created, but not moved or deleted.
+- **Immutable releases**: the zip and tag of a published Release can't change. Its title and notes can. v1.0.0 is older than this setting.
+- **Actions**: only GitHub's own actions and `oven-sh/setup-bun` may run. Allow any other action in the repository's Actions settings before using it. Workflows on PRs from outside contributors wait for the maintainer's approval.
 
 ## Fixing things after a merge
 
